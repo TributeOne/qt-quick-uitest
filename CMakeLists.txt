@@ -8,13 +8,15 @@
 #
 # The target quickuitest is a static library with the QML module
 # QuickUiTest (UiScenario, ScenarioContext, ScenarioRunner, UiTestCase and the C++
-# type RunRecorder). An embedding build adds this directory and links the
-# module's plugin into its scenario program:
+# type RunRecorder). An embedding build fetches this repo and declares its
+# scenario program with quickuitest_add_scenarios()
+# (cmake/QuickUiTestScenarios.cmake), which links the module's plugin and Qt
+# Quick Test:
 #
-#   set(QT_QML_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/qml)   # optional
-#   add_subdirectory(<path>/qt-quick-uitest qt-quick-uitest)
-#   target_link_libraries(my_scenarios PRIVATE
-#       quickuitest quickuitestplugin Qt::QuickTest)
+#   FetchContent_MakeAvailable(quickuitest)
+#   quickuitest_add_scenarios(my_scenarios
+#       SOURCES scenarios/tst_scenarios.cpp
+#       SCENARIO_DIR scenarios)
 #
 # and says Q_IMPORT_QML_PLUGIN(QuickUiTestPlugin) in its main file. The
 # pure parts (src/quickuitest/names.h, steplog.h, selection.h, config.h,
@@ -91,6 +93,9 @@ target_include_directories(quickuitest
     # The generated type registration includes runrecorder.h by its name.
     PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src/quickuitest)
 target_link_libraries(quickuitest PUBLIC Qt::Core Qt::Gui Qt::Qml Qt::Quick)
+
+# quickuitest_add_scenarios(), with which an app declares its scenario program.
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/QuickUiTestScenarios.cmake)
 
 if(QUICKUITEST_BUILD_TESTS)
     enable_testing()
