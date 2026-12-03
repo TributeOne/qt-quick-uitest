@@ -4,7 +4,7 @@
 import QtQuick
 
 // What a scenario's body gets: steps, bounded waits, and the helpers that
-// find items by objectName, click, type and press keys. Created by the
+// find items by objectName, click, tap, drag, type and press keys. Created by the
 // runner, one per scenario.
 //
 // Everything here fails by throwing: step() records the failure with a
@@ -150,24 +150,91 @@ QtObject {
         waitUntil(() => !shows(objectName, parent), "gone: item named " + objectName, timeout);
     }
 
+    // The item of target, an item or the objectName of one, when a pointer
+    // can reach it: visible, enabled and with a size. Anything else fails
+    // the step as type; verb says what was to be done with it.
+    function reachable(target: var, type: string, verb: string): var {
+        const item = typeof target === "string" ? find(target) : target;
+        if (!item)
+            throw failure(type, "Nothing to " + verb);
+        const name = item.objectName ? item.objectName : "the item";
+        if (!item.visible)
+            throw failure(type, name + " is not visible");
+        if (!item.enabled)
+            throw failure(type, name + " is disabled");
+        if (!(item.width > 0 && item.height > 0))
+            throw failure(type, name + " has no size");
+        return item;
+    }
+
     // Clicks target, an item or the objectName of one, at (x, y) in its
     // own coordinates, its center by default. The next picture shows a
     // cross at the click point.
     function click(target: var, x: var, y: var) {
-        const item = typeof target === "string" ? find(target) : target;
-        if (!item)
-            throw failure("ClickFailed", "Nothing to click");
-        const name = item.objectName ? item.objectName : "the item";
-        if (!item.visible)
-            throw failure("ClickFailed", name + " is not visible");
-        if (!item.enabled)
-            throw failure("ClickFailed", name + " is disabled");
-        if (!(item.width > 0 && item.height > 0))
-            throw failure("ClickFailed", name + " has no size");
+        const item = reachable(target, "ClickFailed", "click");
         const atX = x === undefined ? item.width / 2 : x;
         const atY = y === undefined ? item.height / 2 : y;
         runner.recorder.clicked(item, atX, atY);
         runner.mouseClick(item, atX, atY);
+    }
+
+    // As click(), but with a finger: one touch point pressed and released
+    // at (x, y). For an item that listens to touch events only, and for
+    // the way a finger's input takes through an item that hears both.
+    function tap(target: var, x: var, y: var) {
+        const item = reachable(target, "TapFailed", "tap");
+        const atX = x === undefined ? item.width / 2 : x;
+        const atY = y === undefined ? item.height / 2 : y;
+        runner.recorder.clicked(item, atX, atY);
+        const touch = runner.touchEvent(item);
+        touch.press(0, item, atX, atY).commit();
+        touch.release(0, item, atX, atY).commit();
+    }
+
+    // Drags over target, an item or the objectName of one: presses at
+    // (fromX, fromY) in its own coordinates, moves to (toX, toY) and
+    // releases there. options, all optional:
+    //   steps     how many moves the way is cut into (10);
+    //   duration  how long the way takes, in milliseconds (300);
+    //   touch     true: a finger, false: the mouse (runner.touchInput).
+    // The moves are spread over the duration, each with a time of its own:
+    // an item that takes a speed from the way and the time between two
+    // moves (a flick, a swipe back) sees a drag, not a jump. The next
+    // picture shows a cross where the drag began and where it ended.
+    function drag(target: var, fromX: real, fromY: real, toX: real, toY: real, options: var) {
+        const item = reachable(target, "DragFailed", "drag");
+        const steps = options && options.steps > 0 ? Math.round(options.steps) : 10;
+        const duration = options && options.duration >= 0 ? options.duration : 300;
+        const touch = options && options.touch !== undefined ? options.touch === true : runner.touchInput;
+        const pause = Math.max(1, Math.round(duration / steps));
+        runner.recorder.clicked(item, fromX, fromY);
+        runner.recorder.clicked(item, toX, toY);
+        if (touch)
+            dragByTouch(item, fromX, fromY, toX, toY, steps, pause);
+        else
+            dragByMouse(item, fromX, fromY, toX, toY, steps, pause);
+    }
+
+    // A touch event carries the real time, so the drag waits between two
+    // moves.
+    function dragByTouch(item: Item, fromX: real, fromY: real, toX: real, toY: real, steps: int, pause: int) {
+        const touch = runner.touchEvent(item);
+        touch.press(0, item, fromX, fromY).commit();
+        for (let step = 1; step <= steps; ++step) {
+            runner.wait(pause);
+            touch.move(0, item, fromX + (toX - fromX) * step / steps, fromY + (toY - fromY) * step / steps).commit();
+        }
+        touch.release(0, item, toX, toY).commit();
+    }
+
+    // Qt Test counts the time of a mouse event itself, from the delay each
+    // event is given: waiting beside it would leave the moves a millisecond
+    // apart.
+    function dragByMouse(item: Item, fromX: real, fromY: real, toX: real, toY: real, steps: int, pause: int) {
+        runner.mousePress(item, fromX, fromY);
+        for (let step = 1; step <= steps; ++step)
+            runner.mouseMove(item, fromX + (toX - fromX) * step / steps, fromY + (toY - fromY) * step / steps, pause, Qt.LeftButton);
+        runner.mouseRelease(item, toX, toY);
     }
 
     // Types text with one key click per character into whatever has the

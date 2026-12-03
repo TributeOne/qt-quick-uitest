@@ -71,6 +71,11 @@ TestCase {
     // while the app's window is up.
     property bool hideTestWindow: true
 
+    // Whether ScenarioContext.drag() drags with a finger (touch events)
+    // or with the mouse, unless the call says so. A finger where the
+    // platform has nothing else.
+    property bool touchInput: Qt.platform.os === "ios"
+
     // --- Waits (milliseconds) --------------------------------------------
 
     // How long a ScenarioContext wait goes on by default, and how often it

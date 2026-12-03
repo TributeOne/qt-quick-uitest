@@ -104,6 +104,31 @@ Item {
                 }
             }
 
+            // What a pointer does on it goes to root.moves: where it is,
+            // how fast it moves and whether it is a finger.
+            Rectangle {
+                objectName: "pad"
+                x: 10
+                y: 145
+                width: 300
+                height: 50
+                color: "#305040"
+
+                PointHandler {
+                    acceptedDevices: PointerDevice.AllDevices
+                    onActiveChanged: root.moves.push(active ? "down" : "up")
+                    onPointChanged: {
+                        if (active)
+                            root.moves.push({
+                                x: Math.round(point.position.x),
+                                y: Math.round(point.position.y),
+                                speed: Math.round(point.velocity.x),
+                                finger: point.device.type === PointerDevice.TouchScreen
+                            });
+                    }
+                }
+            }
+
             property int twinPresses: 0
 
             Component.onDestruction: root.appsDestroyed += 1
@@ -115,6 +140,13 @@ Item {
 
     // What the scenarios below did, in order.
     property var trail: []
+    // What the pad of the app heard, in order.
+    property var moves: []
+
+    // The positions among moves, without "down" and "up".
+    function positions(): var {
+        return moves.filter(move => typeof move !== "string");
+    }
     // What notReadyFact answers.
     property string notReady: ""
 
@@ -413,6 +445,59 @@ Item {
         }
     }
 
+    UiScenario {
+        id: dragsWithTheMouse
+
+        name: "mouse-drag"
+        run: ctx => {
+            ctx.step("drag", () => ctx.drag("pad", 20, 25, 220, 25, {
+                    steps: 5,
+                    duration: 200,
+                    touch: false
+                }));
+        }
+    }
+
+    UiScenario {
+        id: dragsWithAFinger
+
+        name: "finger-drag"
+        run: ctx => {
+            ctx.step("drag", () => ctx.drag("pad", 20, 25, 220, 25, {
+                    steps: 5,
+                    duration: 200,
+                    touch: true
+                }));
+        }
+    }
+
+    UiScenario {
+        id: dragsAsTheRunnerSays
+
+        name: "plain-drag"
+        run: ctx => {
+            ctx.step("drag", () => ctx.drag("pad", 20, 25, 120, 25));
+        }
+    }
+
+    UiScenario {
+        id: taps
+
+        name: "taps"
+        run: ctx => {
+            ctx.step("tap", () => ctx.tap("pad"));
+        }
+    }
+
+    UiScenario {
+        id: tapsWhatIsHidden
+
+        name: "taps-hidden"
+        run: ctx => {
+            ctx.step("tap", () => ctx.tap("hidden"));
+        }
+    }
+
     ScenarioRunner {
         id: runner
 
@@ -464,6 +549,8 @@ Item {
             outputMarker = "";
             resultMarker = "";
             root.appsDestroyed = 0;
+            root.moves = [];
+            touchInput = false;
             notReadyFact = () => root.notReady;
             outputDir = RunProbe.newRunFolder();
             scenarioNames = "";
@@ -943,6 +1030,69 @@ Item {
             verify(!RunProbe.isMarkRed(corner, (100 + 17) * ratio, 50 * ratio), "the earlier click is gone");
             // No click, no mark.
             verify(!RunProbe.isMarkRed(nothing, (50 + 17) * ratio, 35 * ratio), "a picture without a click has no mark");
+        }
+
+        // 200 units in 200 ms are 1000 units a second. A drag whose moves
+        // all carried one time would show a speed far beyond that, a jump
+        // in one move no speed at all.
+        function checkDrag(finger: bool) {
+            const positions = root.positions();
+            compare(root.moves[0], "down");
+            compare(root.moves[root.moves.length - 1], "up");
+            compare(positions.map(move => move.x), [20, 60, 100, 140, 180, 220]);
+            verify(positions.every(move => move.y === 25), "the drag stays on its line");
+            verify(positions.every(move => move.finger === finger), finger ? "a finger moved" : "the mouse moved");
+            const speed = positions[positions.length - 1].speed;
+            verify(speed > 300 && speed < 3000, "the speed of the last move is that of the drag, not " + speed);
+        }
+
+        function test_a_drag_with_the_mouse_moves_in_steps_over_its_duration() {
+            compare(run([dragsWithTheMouse]), "passed");
+            checkDrag(false);
+        }
+
+        function test_a_drag_with_a_finger_moves_in_steps_over_its_duration() {
+            compare(run([dragsWithAFinger]), "passed");
+            checkDrag(true);
+        }
+
+        function test_a_drag_takes_the_pointer_the_runner_names() {
+            compare(run([dragsAsTheRunnerSays]), "passed");
+            verify(root.positions().every(move => !move.finger), "the mouse by default");
+            compare(root.positions().length, 11);
+            root.moves = [];
+            touchInput = true;
+            outputDir = RunProbe.newRunFolder();
+            compare(run([dragsAsTheRunnerSays]), "passed");
+            verify(root.positions().every(move => move.finger), "a finger where the runner says so");
+            compare(root.positions().length, 11);
+        }
+
+        function test_a_drag_is_marked_where_it_began_and_where_it_ended() {
+            compare(run([dragsWithAFinger]), "passed");
+            const picture = outputDir + "/" + stepOf("finger-drag", "drag").screenshot;
+            const ratio = RunProbe.imageWidth(picture) / 320;
+            // The pad is at (10, 145): the drag went from (30, 170) to
+            // (230, 170).
+            verify(RunProbe.isMarkRed(picture, 30 * ratio, (170 - 17) * ratio), "upper arm where the drag began");
+            verify(RunProbe.isMarkRed(picture, 230 * ratio, (170 - 17) * ratio), "upper arm where the drag ended");
+            verify(!RunProbe.isMarkRed(picture, 130 * ratio, (170 - 17) * ratio), "no mark between them");
+        }
+
+        function test_a_tap_is_one_finger_down_and_up() {
+            compare(run([taps]), "passed");
+            compare(root.moves.length, 3);
+            compare(root.moves[0], "down");
+            compare(root.moves[2], "up");
+            // The pad is 300 x 50.
+            compare(root.moves[1].x, 150);
+            compare(root.moves[1].y, 25);
+            verify(root.moves[1].finger, "a finger tapped");
+        }
+
+        function test_a_tap_on_a_hidden_item_fails_the_step() {
+            compare(run([tapsWhatIsHidden]), "failed");
+            compare(stepOf("taps-hidden", "tap").note, "TapFailed: hidden is not visible");
         }
 
         function test_text_and_keys_reach_the_focused_field() {

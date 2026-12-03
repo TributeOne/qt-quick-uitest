@@ -4,8 +4,8 @@ A test harness for Qt Quick apps. Qt Quick Test drives the real app through orde
 scenarios, and the harness records every step: a step log, a picture per step with a mark at
 every click, and a summary with the result of the run.
 
-- A scenario is a QML file: named steps that find items by `objectName`, click, type and
-  wait with a time limit.
+- A scenario is a QML file: named steps that find items by `objectName`, click, tap, drag,
+  type and wait with a time limit.
 - A run leaves a folder with `steps.jsonl`, `summary.json` and `NN-<scenario>-<step>.png`.
 - The harness knows no app. The app passes in its window, its scenarios and the names that
   are its own.
@@ -140,10 +140,15 @@ UiScenario {
 ```
 
 `qml/ScenarioContext.qml` lists what a step can do (`find`, `waitFound`, `waitGone`,
-`waitUntil`, `click`, `type`, `key`, `check`, `equal`, `note`), `qml/UiScenario.qml` what a
-scenario can say about itself (`required`, `mutating`, `onlyWhenNamed`, `needsReady`,
-`cleanup`), and `qml/ScenarioRunner.qml` what the app tells the runner (`notReadyFact`,
-`appSettled`, `mutationRefusal`, `closeApp`, the window's size and the time limits).
+`waitUntil`, `click`, `tap`, `drag`, `type`, `key`, `check`, `equal`, `note`),
+`qml/UiScenario.qml` what a scenario can say about itself (`required`, `mutating`,
+`onlyWhenNamed`, `needsReady`, `cleanup`), and `qml/ScenarioRunner.qml` what the app tells
+the runner (`notReadyFact`, `appSettled`, `mutationRefusal`, `closeApp`, `touchInput`, the
+window's size and the time limits).
+
+`drag()` moves the pointer in steps over a duration, with the mouse or with a finger
+(`touchInput`: a finger on an iPhone, the mouse elsewhere); `tap()` is a click with a finger.
+Both ran in the harness's tests on macOS, not yet on an iPhone.
 
 ## What a run leaves
 
