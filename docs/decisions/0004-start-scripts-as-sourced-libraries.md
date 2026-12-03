@@ -40,6 +40,6 @@ driven by a long list of options, or the general steps as functions.
   (`${quickuitest_SOURCE_DIR}/scripts`), so its script configures the build before it
   sources them, or is told the folder.
 - The libraries are Bash 3.2 compatible, since the Mac's `/bin/bash` runs them.
-- The iPhone library was taken over from scripts that ran on a phone; in this repo it was
-  run only up to the lookup of a phone that is not there. A run on a device is a test by
-  hand before a release.
+- The iPhone library was taken over from scripts that ran on a phone, and was run here with
+  the example on a phone on a cable. A run on a device stays a test by hand before a
+  release.

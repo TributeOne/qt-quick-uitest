@@ -220,9 +220,8 @@ xcodebuild -project build-ios/QuickUiTest.xcodeproj -scheme counter_scenarios \
 ## Status
 
 - macOS: the harness's tests and the example's scenarios run, with Qt 6.11.
-- iPhone: the harness's core ran on a phone inside the app it came from. In this repo the
-  example's bundle links for the iPhone; the example and the iPhone start script were not
-  yet run on a device.
+- iPhone: the example's scenarios run on a phone on a cable, started with
+  `run-scenarios-ios.sh` (build, install, run, the run folder copied back), with Qt 6.11.
 - No other platform was run, and none is claimed.
 
 ## Documentation
