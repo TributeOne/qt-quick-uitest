@@ -104,6 +104,24 @@ Item {
                 }
             }
 
+            // Follows the pointer that drags it.
+            Rectangle {
+                id: card
+
+                objectName: "card"
+                x: 5
+                y: 5
+                width: 30
+                height: 20
+                color: "#806030"
+
+                DragHandler {
+                    target: card
+                    yAxis.enabled: false
+                    dragThreshold: 0
+                }
+            }
+
             // What a pointer does on it goes to root.moves: where it is,
             // how fast it moves and whether it is a finger.
             Rectangle {
@@ -477,6 +495,20 @@ Item {
         name: "plain-drag"
         run: ctx => {
             ctx.step("drag", () => ctx.drag("pad", 20, 25, 120, 25));
+        }
+    }
+
+    UiScenario {
+        id: dragsWhatFollows
+
+        property bool finger: false
+
+        name: "follows"
+        run: ctx => {
+            ctx.step("drag", () => ctx.drag("card", 5, 10, 65, 10, {
+                    touch: dragsWhatFollows.finger
+                }));
+            ctx.step("read", () => root.trail.push(ctx.find("card").x));
         }
     }
 
@@ -1077,6 +1109,28 @@ Item {
             verify(RunProbe.isMarkRed(picture, 30 * ratio, (170 - 17) * ratio), "upper arm where the drag began");
             verify(RunProbe.isMarkRed(picture, 230 * ratio, (170 - 17) * ratio), "upper arm where the drag ended");
             verify(!RunProbe.isMarkRed(picture, 130 * ratio, (170 - 17) * ratio), "no mark between them");
+        }
+
+        // The card starts at 5 and follows the pointer: a way of 60 moves
+        // it by 60, whichever pointer drags. Positions counted from the
+        // card itself would run away with it.
+        function test_an_item_that_follows_the_drag_moves_by_the_drags_way_data() {
+            return [
+                {
+                    tag: "mouse",
+                    finger: false
+                },
+                {
+                    tag: "finger",
+                    finger: true
+                }
+            ];
+        }
+
+        function test_an_item_that_follows_the_drag_moves_by_the_drags_way(data) {
+            dragsWhatFollows.finger = data.finger;
+            compare(run([dragsWhatFollows]), "passed");
+            compare(root.trail, [65]);
         }
 
         function test_a_tap_is_one_finger_down_and_up() {

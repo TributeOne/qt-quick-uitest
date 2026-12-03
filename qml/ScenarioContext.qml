@@ -193,7 +193,8 @@ QtObject {
 
     // Drags over target, an item or the objectName of one: presses at
     // (fromX, fromY) in its own coordinates, moves to (toX, toY) and
-    // releases there. options, all optional:
+    // releases there. Both points are where the target lies when the drag
+    // begins. options, all optional:
     //   steps     how many moves the way is cut into (10);
     //   duration  how long the way takes, in milliseconds (300);
     //   touch     true: a finger, false: the mouse (runner.touchInput).
@@ -209,10 +210,16 @@ QtObject {
         const pause = Math.max(1, Math.round(duration / steps));
         runner.recorder.clicked(item, fromX, fromY);
         runner.recorder.clicked(item, toX, toY);
+        // The way in the window's own coordinates, fixed before the first
+        // move: the target may follow the pointer (a page that is swiped
+        // away), and a way counted from the target would run away with it.
+        const frame = item.Window.contentItem;
+        const from = item.mapToItem(frame, fromX, fromY);
+        const to = item.mapToItem(frame, toX, toY);
         if (touch)
-            dragByTouch(item, fromX, fromY, toX, toY, steps, pause);
+            dragByTouch(frame, from.x, from.y, to.x, to.y, steps, pause);
         else
-            dragByMouse(item, fromX, fromY, toX, toY, steps, pause);
+            dragByMouse(frame, from.x, from.y, to.x, to.y, steps, pause);
     }
 
     // A touch event carries the real time, so the drag waits between two
