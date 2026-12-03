@@ -1,0 +1,235 @@
+# qt-quick-uitest
+
+A test harness for Qt Quick apps. Qt Quick Test drives the real app through ordered
+scenarios, and the harness records every step: a step log, a picture per step with a mark at
+every click, and a summary with the result of the run.
+
+- A scenario is a QML file: named steps that find items by `objectName`, click, type and
+  wait with a time limit.
+- A run leaves a folder with `steps.jsonl`, `summary.json` and `NN-<scenario>-<step>.png`.
+- The harness knows no app. The app passes in its window, its scenarios and the names that
+  are its own.
+
+Supported is what was run: macOS, and an iPhone on a cable (see [Status](#status)). Views
+that are not Qt Quick items, such as native bars over the Qt content and system dialogs, are
+out of reach of Qt Quick Test and do not appear in the pictures.
+
+## Requirements
+
+- Qt 6.8 or newer with Qt Quick and Qt Quick Test, CMake 3.24 or newer.
+- For an iPhone: Xcode with `devicectl`, the iOS Qt and the host Qt of the same version, and
+  `python3` for the start scripts.
+
+## Adding it to an app
+
+The app fetches the harness at a pinned commit and keeps no copy:
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(quickuitest
+    GIT_REPOSITORY <URL of this repository>
+    GIT_TAG <commit>)
+FetchContent_MakeAvailable(quickuitest)
+```
+
+It then declares its scenario program, the executable in which Qt Quick Test runs the
+scenarios against the app's QML:
+
+```cmake
+quickuitest_add_scenarios(my_scenarios
+    SOURCES scenarios/tst_scenarios.cpp           # the program's main()
+    SCENARIO_DIR scenarios                        # tst_*.qml and the scenario files
+    QML_IMPORT_ROOTS ${CMAKE_CURRENT_SOURCE_DIR}/qml   # the app's own QML
+    BUNDLE_ID com.example.myapp.scenarios)        # on an iPhone
+target_link_libraries(my_scenarios PRIVATE my_app_qmlplugin)
+```
+
+| Argument | Meaning |
+|---|---|
+| `SOURCES` | The program's C++ sources. Required. |
+| `SCENARIO_DIR` | The folder of `tst_*.qml` and the scenario files. Required. |
+| `QML_IMPORT_ROOTS` | The app's QML folders, for the plugins a static Qt links. |
+| `BUNDLE_ID` | The program's bundle id on an iPhone. |
+| `INFO_PLIST` | An `Info.plist` template of the app's own; without it Qt's is used. |
+
+On a desktop the scenario files are read from `SCENARIO_DIR` at run time, so a changed
+scenario needs no build. On an iPhone they are embedded in the app bundle, so a changed
+scenario needs a build.
+
+## The scenario program
+
+The program's `main()` reads the values of the run, hands them to QML and starts Qt Quick
+Test:
+
+```cpp
+#include "quickuitest/rundefaults.h"
+
+#include <QtQml/QQmlExtensionPlugin>
+#include <QtQuickTest>
+
+Q_IMPORT_QML_PLUGIN(QuickUiTestPlugin)   // and the app's own QML plugin
+
+int main(int argc, char **argv)
+{
+    QuickUiTest::applyRunDefaults();     // first, before the application object
+    // ... read and check the run's values (quickuitest/config.h) ...
+    QTEST_SET_MAIN_SOURCE_PATH
+    return quick_test_main(argc, argv, "my_scenarios", QUICK_TEST_SOURCE_DIR);
+}
+```
+
+`applyRunDefaults()` makes a desktop run offscreen and an iPhone run use Qt Quick's basic
+render loop, each unless the environment says otherwise. Without the basic loop a run on an
+iPhone hangs.
+
+The entry file `tst_scenarios.qml` creates the app's window and lists the scenarios in run
+order:
+
+```qml
+import QtQuick
+import QuickUiTest
+import MyApp
+
+Item {
+    id: root
+
+    width: 200
+    height: 100
+
+    Component {
+        id: appComponent
+
+        Main {}
+    }
+
+    UiTestCase {
+        name: "Scenarios"
+        when: windowShown
+        runId: "..."                 // the run's name in summary.json
+        outputDir: "..."             // the run folder
+        outputMarker: "MYAPP_TEST_OUTPUT"
+        resultMarker: "MYAPP_TEST_RESULT"
+        startApp: () => appComponent.createObject(null)
+        scenarios: [
+            StartScenario {}
+        ]
+    }
+}
+```
+
+A scenario is a file of its own:
+
+```qml
+import QtQuick
+import QuickUiTest
+
+UiScenario {
+    id: scenario
+
+    function showsZero(ctx: ScenarioContext) {
+        const label = ctx.waitFound("countLabel") as Text;
+        ctx.equal(label.text, "0", "the count");
+    }
+
+    name: "start"
+    required: true
+    run: ctx => {
+        ctx.step("count-zero", () => scenario.showsZero(ctx));
+    }
+}
+```
+
+`qml/ScenarioContext.qml` lists what a step can do (`find`, `waitFound`, `waitGone`,
+`waitUntil`, `click`, `type`, `key`, `check`, `equal`, `note`), `qml/UiScenario.qml` what a
+scenario can say about itself (`required`, `mutating`, `onlyWhenNamed`, `needsReady`,
+`cleanup`), and `qml/ScenarioRunner.qml` what the app tells the runner (`notReadyFact`,
+`appSettled`, `mutationRefusal`, `closeApp`, the window's size and the time limits).
+
+## What a run leaves
+
+```
+<run folder>/
+    steps.jsonl                 one JSON object per step
+    summary.json                runId, target, result, steps, failed, skipped, ms, startedAt
+    02-start-count-zero.png     the app's window after the step, with a mark at each click
+    ...
+```
+
+The result is `passed`, `failed` or `not-ready` (the app said it is not in a state to be
+tested, signed out for example). At the end the program prints two marker lines for a start
+script, with the names the app chose: `<outputMarker>=<run folder>` and
+`<resultMarker>=<result>`.
+
+## Start scripts
+
+`scripts/` holds the general parts of a start script as Bash libraries that an app's script
+sources. The app's script passes in what is its own: its exit codes, the name of its result
+marker, the keys of its settings file.
+
+| File | What it gives |
+|---|---|
+| `scenario-run.sh` | messages, a lock for one run at a time, a command run into a log, the marker lines and `summary.json`, the exit code of a run |
+| `scenario-iphone.sh` | the phone through `devicectl`: lock state, cable, running processes, the program's environment, the run folder copied out of the app's container |
+| `local-settings.sh` | the reader of a local `KEY=value` file for the values of one machine or account |
+
+A fetching app finds them in `${quickuitest_SOURCE_DIR}/scripts`. The two start scripts of
+the example show a whole script built on them.
+
+## The example
+
+`examples/counter` is a small app with two scenarios. On the Mac, from the repository root:
+
+```sh
+examples/counter/run-scenarios.sh              # offscreen
+examples/counter/run-scenarios.sh --visible    # with the window
+```
+
+It builds into `build-example-macos/` and leaves each run in
+`build-example-macos/runs/<runId>/`. `QT_CMAKE` names Qt's `qt-cmake` when it is not on
+`PATH`.
+
+On an iPhone, connected by cable and unlocked:
+
+```sh
+cp examples/counter/scenarios.env.example examples/counter/scenarios.local.env
+# fill in the phone, the signing team id, a bundle id and the two Qt paths
+examples/counter/run-scenarios-ios.sh --dry-run   # prints the commands, starts nothing
+examples/counter/run-scenarios-ios.sh
+```
+
+`scenarios.local.env` is ignored by git: the team id and the device id stay on the machine.
+
+## Building and testing the harness itself
+
+```sh
+qt-cmake -S . -B build -G Ninja -DQUICKUITEST_BUILD_TESTS=ON -DQUICKUITEST_BUILD_EXAMPLES=ON
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+The tests run offscreen. The iOS build of the example must link:
+
+```sh
+<iOS Qt>/bin/qt-cmake -S . -B build-ios -G Xcode -DCMAKE_OSX_SYSROOT=iphoneos \
+    -DCMAKE_OSX_ARCHITECTURES=arm64 -DQT_HOST_PATH=<macOS Qt> -DQUICKUITEST_BUILD_EXAMPLES=ON
+xcodebuild -project build-ios/QuickUiTest.xcodeproj -scheme counter_scenarios \
+    -configuration Release -sdk iphoneos -destination generic/platform=iOS \
+    CODE_SIGNING_ALLOWED=NO build
+```
+
+## Status
+
+- macOS: the harness's tests and the example's scenarios run, with Qt 6.11.
+- iPhone: the harness's core ran on a phone inside the app it came from. In this repo the
+  example's bundle links for the iPhone; the example and the iPhone start script were not
+  yet run on a device.
+- No other platform was run, and none is claimed.
+
+## Documentation
+
+- [CONTRIBUTING.md](CONTRIBUTING.md): the conventions of the repo.
+- [docs/decisions/](docs/decisions/README.md): what was decided and why.
+
+## License
+
+BSD 3-Clause, see [LICENSE](LICENSE).
