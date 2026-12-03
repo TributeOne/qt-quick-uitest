@@ -197,7 +197,7 @@ PY
     quickuitest_die "$QUICKUITEST_EXIT_FAILED" "$when: could not read the phone's process list (python3 exited $status)"
   fi
   if [ -n "$pid" ]; then
-    quickuitest_die "$QUICKUITEST_EXIT_FAILED" "$when: the scenario program already runs on the phone (pid $pid): wait until it has ended by itself, then run this again${QUICKUITEST_APP_RUNNING_HINT:+ ($QUICKUITEST_APP_RUNNING_HINT)}"
+    quickuitest_die "$QUICKUITEST_EXIT_FAILED" "$when: the scenario program already runs on the phone (pid $pid): wait until it has ended by itself, or close it on the phone if it was opened there by hand, then run this again${QUICKUITEST_APP_RUNNING_HINT:+ ($QUICKUITEST_APP_RUNNING_HINT)}"
   fi
 }
 
