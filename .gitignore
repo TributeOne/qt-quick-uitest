@@ -17,3 +17,6 @@ CMakeLists.txt.user*
 xcuserdata/
 *.xcuserstate
 DerivedData/
+
+# Local settings of one machine or one account
+*.local.env

@@ -9,6 +9,7 @@ before changing it.
 | [0001](0001-own-repo-fetched-by-apps.md) | A repo of its own, fetched by the apps that use it |
 | [0002](0002-names.md) | Names: `QuickUiTest`, scenarios, and no app's words |
 | [0003](0003-scenario-program-by-cmake-function.md) | An app declares its scenario program with one CMake function |
+| [0004](0004-start-scripts-as-sourced-libraries.md) | Start scripts: libraries an app's script sources, with the app's names passed in |
 | [0005](0005-run-defaults-in-the-harness.md) | The defaults of a run live in the harness, chosen per platform in CMake |
 
 ## Adding a record
