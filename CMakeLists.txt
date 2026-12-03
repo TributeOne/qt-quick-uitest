@@ -21,6 +21,8 @@
 # and says Q_IMPORT_QML_PLUGIN(QuickUiTestPlugin) in its main file. The
 # pure parts (src/quickuitest/names.h, steplog.h, selection.h, config.h,
 # clickmarks.h, rundefaults.h) are plain C++ in the namespace QuickUiTest.
+# examples/counter (QUICKUITEST_BUILD_EXAMPLES=ON) is a small app with its
+# scenario program.
 #
 # The harness's own tests (QUICKUITEST_BUILD_TESTS=ON) are two ctest entries:
 # tst_quickuitest (the pure parts) and tst_scenariorunner (the runner on a
@@ -37,6 +39,7 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
 endif()
 
 option(QUICKUITEST_BUILD_TESTS "Build the harness's own tests" OFF)
+option(QUICKUITEST_BUILD_EXAMPLES "Build the example app and its scenario program" OFF)
 
 set(QUICKUITEST_QT_COMPONENTS Core Gui Qml Quick QuickTest)
 if(QUICKUITEST_BUILD_TESTS)
@@ -96,6 +99,10 @@ target_link_libraries(quickuitest PUBLIC Qt::Core Qt::Gui Qt::Qml Qt::Quick)
 
 # quickuitest_add_scenarios(), with which an app declares its scenario program.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/QuickUiTestScenarios.cmake)
+
+if(QUICKUITEST_BUILD_EXAMPLES)
+    add_subdirectory(examples/counter)
+endif()
 
 if(QUICKUITEST_BUILD_TESTS)
     enable_testing()
