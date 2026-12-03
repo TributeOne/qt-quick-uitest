@@ -39,6 +39,6 @@ Three things had to be settled.
   sets `touchInput`.
 - A scenario shows that a page reacts to a drag (the list moved, the page is back). The
   numbers of a component's physics stay with that component's own tests.
-- The harness's tests cover both pointers on macOS. On an iPhone neither `drag()` nor
-  `tap()` was run yet.
+- The harness's tests cover both pointers on macOS. On an iPhone `drag()` and `tap()` ran
+  with a finger in an app that uses the harness; the harness's own example has neither.
 - There is one touch point. Gestures of two fingers are not covered.

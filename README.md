@@ -156,7 +156,8 @@ window's size and the time limits).
 
 `drag()` moves the pointer in steps over a duration, with the mouse or with a finger
 (`touchInput`: a finger on an iPhone, the mouse elsewhere); `tap()` is a click with a finger.
-Both ran in the harness's tests on macOS, not yet on an iPhone.
+Both ran in the harness's tests on macOS and, in an app that uses the harness, with a finger
+on an iPhone.
 
 ## What a run leaves
 
