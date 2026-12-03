@@ -404,6 +404,15 @@ Item {
         }
     }
 
+    UiScenario {
+        id: readsContentSize
+
+        name: "content-size"
+        run: ctx => {
+            ctx.step("read", () => root.trail.push(ctx.window.contentItem.width + " x " + ctx.window.contentItem.height));
+        }
+    }
+
     ScenarioRunner {
         id: runner
 
@@ -949,6 +958,13 @@ Item {
             compare(root.trail, []);
             // The first run's files stay as they were.
             compare(summary().result, "passed");
+        }
+
+        // A page anchored to its parent fills the window, also where the
+        // platform sends the window no resize event.
+        function test_the_content_item_has_the_windows_size() {
+            compare(run([readsContentSize]), "passed");
+            compare(root.trail, ["320 x 200"]);
         }
 
         function test_an_app_that_does_not_start_fails_the_launch() {

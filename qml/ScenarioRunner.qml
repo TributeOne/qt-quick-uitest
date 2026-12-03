@@ -188,6 +188,15 @@ TestCase {
         }
         window.visible = true;
         context.waitUntil(() => window.visible && window.width > 0 && window.height > 0, "the app's window shown", launchTimeout);
+        // A window's content item takes its size from the window's resize
+        // event, and not every platform sends one to a window created here
+        // (the offscreen platform under a parent item, an iPhone): a page
+        // anchored to its parent would then lie in the window's corner,
+        // without a size.
+        if (window.contentItem.width !== window.width || window.contentItem.height !== window.height) {
+            window.contentItem.width = window.width;
+            window.contentItem.height = window.height;
+        }
         // Only once the app's window is up: the application must never be
         // without a visible window.
         setTestWindowVisible(false);

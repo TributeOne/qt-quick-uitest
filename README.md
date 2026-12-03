@@ -109,7 +109,7 @@ Item {
         outputDir: "..."             // the run folder
         outputMarker: "MYAPP_TEST_OUTPUT"
         resultMarker: "MYAPP_TEST_RESULT"
-        startApp: () => appComponent.createObject(null)
+        startApp: () => appComponent.createObject(root)
         scenarios: [
             StartScenario {}
         ]

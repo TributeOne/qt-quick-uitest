@@ -43,10 +43,7 @@ Item {
         windowWidth: root.fullScreen ? 0 : 360
         windowHeight: root.fullScreen ? 0 : 480
 
-        // Without a parent item: under one, a plain Window keeps a content
-        // item without a size on the offscreen platform, and the pictures
-        // show the page in the window's corner.
-        startApp: () => appComponent.createObject(null)
+        startApp: () => appComponent.createObject(root)
 
         scenarios: [
             StartScenario {},
