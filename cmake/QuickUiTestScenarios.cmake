@@ -37,6 +37,11 @@ function(quickuitest_add_scenarios target)
     endif()
     get_filename_component(scenario_dir "${arg_SCENARIO_DIR}" ABSOLUTE)
 
+    # In the caller's folder: an imported target is known only below the
+    # folder that found it, and the harness found Qt for its own folder. An
+    # app that fetches the harness may not use Qt Quick Test anywhere else.
+    find_package(Qt6 REQUIRED COMPONENTS Gui Qml Quick QuickTest)
+
     qt_add_executable(${target} ${arg_SOURCES})
     target_link_libraries(${target} PRIVATE
         quickuitest quickuitestplugin Qt::Gui Qt::Qml Qt::Quick Qt::QuickTest)
