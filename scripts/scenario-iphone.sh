@@ -17,6 +17,9 @@
 #   QUICKUITEST_EXIT_NO_CABLE  its exit code for a phone that is locked or not on the cable
 #   QUICKUITEST_DEVICE_HINT    optional: how to pick another phone, for the message about a
 #                              phone that devicectl does not list
+#   QUICKUITEST_APP_RUNNING_HINT  optional: what the app adds to the message about a
+#                              scenario program that runs on the phone already (why it must
+#                              not be ended by hand, say)
 #
 # How the phone is connected: devicectl's connectionProperties.transportType is "wired" over
 # the cable and "localNetwork" over WiFi. transportType is the last known one and survives a
@@ -194,7 +197,7 @@ PY
     quickuitest_die "$QUICKUITEST_EXIT_FAILED" "$when: could not read the phone's process list (python3 exited $status)"
   fi
   if [ -n "$pid" ]; then
-    quickuitest_die "$QUICKUITEST_EXIT_FAILED" "$when: the scenario program already runs on the phone (pid $pid): wait until it has ended by itself, then run this again"
+    quickuitest_die "$QUICKUITEST_EXIT_FAILED" "$when: the scenario program already runs on the phone (pid $pid): wait until it has ended by itself, then run this again${QUICKUITEST_APP_RUNNING_HINT:+ ($QUICKUITEST_APP_RUNNING_HINT)}"
   fi
 }
 

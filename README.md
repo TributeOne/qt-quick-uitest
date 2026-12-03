@@ -191,7 +191,8 @@ A fetching app finds the libraries in `${quickuitest_SOURCE_DIR}/scripts`, which
 once its build was configured. A start script that needs them earlier (the settings reader
 gives the values the configure step takes) fetches the harness first, in CMake's script
 mode, which needs no Qt. The app keeps the pinned commit in one file that both its
-`CMakeLists.txt` and this script include:
+`CMakeLists.txt` and this script include. The folder `cmake/` below is an example; the
+two files may lie wherever the app keeps such things:
 
 ```cmake
 # cmake/QuickUiTestPin.cmake
@@ -215,6 +216,11 @@ FetchContent_Populate(quickuitest
 The start script then sources `<folder>/src/scripts/...` and passes
 `-DFETCHCONTENT_SOURCE_DIR_QUICKUITEST=<folder>/src` to the configure step, so the build
 uses the same checkout.
+
+Until the harness is fetched the script has none of its functions, `quickuitest_usage_error`
+among them. A script that checks its arguments first keeps the problem and reports it once
+the libraries are there, or prints it itself: otherwise a mistyped argument on a machine
+without a network ends with the error of the fetch, not with the usage error.
 
 On an iPhone the program is started with `devicectl device process launch --console`, which
 hands every signal on to the app: Ctrl-C in the terminal ends the app on the phone at once,
