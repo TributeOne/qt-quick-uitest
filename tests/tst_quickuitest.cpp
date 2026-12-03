@@ -3,7 +3,7 @@
 
 // Unit tests of the harness's pure parts: file names, the step log and the
 // summary, the scenario selection, the config reader, the run folder's request
-// and answer files and the click mark.
+// and answer files, the click mark and the defaults of a run.
 
 #include <QColor>
 #include <QDir>
@@ -17,6 +17,7 @@
 #include "quickuitest/clickmarks.h"
 #include "quickuitest/config.h"
 #include "quickuitest/names.h"
+#include "quickuitest/rundefaults.h"
 #include "quickuitest/runfiles.h"
 #include "quickuitest/selection.h"
 #include "quickuitest/steplog.h"
@@ -763,6 +764,19 @@ private slots:
         const QImage before = image.copy();
         paintClickMarks(image, {}, 2.0);
         QCOMPARE(image, before);
+    }
+
+    // The desktop's default; the iPhone's source is not built here.
+    void aRunIsOffscreenUnlessThePlatformIsNamed()
+    {
+        const QByteArray before = qgetenv("QT_QPA_PLATFORM");
+        qunsetenv("QT_QPA_PLATFORM");
+        applyRunDefaults();
+        QCOMPARE(qgetenv("QT_QPA_PLATFORM"), QByteArray("offscreen"));
+        qputenv("QT_QPA_PLATFORM", "minimal");
+        applyRunDefaults();
+        QCOMPARE(qgetenv("QT_QPA_PLATFORM"), QByteArray("minimal"));
+        qputenv("QT_QPA_PLATFORM", before);
     }
 };
 

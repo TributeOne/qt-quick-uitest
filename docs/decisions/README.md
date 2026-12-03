@@ -8,6 +8,7 @@ before changing it.
 |---|---|
 | [0001](0001-own-repo-fetched-by-apps.md) | A repo of its own, fetched by the apps that use it |
 | [0002](0002-names.md) | Names: `QuickUiTest`, scenarios, and no app's words |
+| [0005](0005-run-defaults-in-the-harness.md) | The defaults of a run live in the harness, chosen per platform in CMake |
 
 ## Adding a record
 

@@ -18,7 +18,7 @@
 #
 # and says Q_IMPORT_QML_PLUGIN(QuickUiTestPlugin) in its main file. The
 # pure parts (src/quickuitest/names.h, steplog.h, selection.h, config.h,
-# clickmarks.h) are plain C++ in the namespace QuickUiTest.
+# clickmarks.h, rundefaults.h) are plain C++ in the namespace QuickUiTest.
 #
 # The harness's own tests (QUICKUITEST_BUILD_TESTS=ON) are two ctest entries:
 # tst_quickuitest (the pure parts) and tst_scenariorunner (the runner on a
@@ -78,7 +78,14 @@ qt_add_qml_module(quickuitest
         src/quickuitest/names.cpp src/quickuitest/names.h
         src/quickuitest/runfiles.cpp src/quickuitest/runfiles.h
         src/quickuitest/selection.cpp src/quickuitest/selection.h
+        src/quickuitest/rundefaults.h
         src/quickuitest/steplog.cpp src/quickuitest/steplog.h)
+# The defaults of a run differ by platform, not by #ifdef.
+if(IOS)
+    target_sources(quickuitest PRIVATE src/quickuitest/rundefaults_ios.cpp)
+else()
+    target_sources(quickuitest PRIVATE src/quickuitest/rundefaults.cpp)
+endif()
 target_include_directories(quickuitest
     PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src
     # The generated type registration includes runrecorder.h by its name.
