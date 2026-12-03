@@ -52,6 +52,14 @@ target_link_libraries(my_scenarios PRIVATE my_app_qmlplugin)
 | `BUNDLE_ID` | The program's bundle id on an iPhone. |
 | `INFO_PLIST` | An `Info.plist` template of the app's own; without it Qt's is used. |
 
+Two things to keep apart:
+
+- Put the scenarios in a folder that is not below the source folder of another program.
+  The import scan of that program would otherwise walk over them.
+- A QML module added to the scenario program (for what the scenarios read from the run)
+  needs another URI than the target's name, or an `OUTPUT_DIRECTORY` of its own: by default
+  the module's folder is created where the executable goes.
+
 On a desktop the scenario files are read from `SCENARIO_DIR` at run time, so a changed
 scenario needs no build. On an iPhone they are embedded in the app bundle, so a changed
 scenario needs a build.
@@ -177,8 +185,40 @@ marker, the keys of its settings file.
 | `scenario-iphone.sh` | the phone through `devicectl`: lock state, cable, running processes, the program's environment, the run folder copied out of the app's container |
 | `local-settings.sh` | the reader of a local `KEY=value` file for the values of one machine or account |
 
-A fetching app finds them in `${quickuitest_SOURCE_DIR}/scripts`. The two start scripts of
-the example show a whole script built on them.
+The two start scripts of the example show a whole script built on them.
+
+A fetching app finds the libraries in `${quickuitest_SOURCE_DIR}/scripts`, which exists only
+once its build was configured. A start script that needs them earlier (the settings reader
+gives the values the configure step takes) fetches the harness first, in CMake's script
+mode, which needs no Qt. The app keeps the pinned commit in one file that both its
+`CMakeLists.txt` and this script include:
+
+```cmake
+# cmake/QuickUiTestPin.cmake
+set(QUICKUITEST_REPOSITORY <URL of this repository>)
+set(QUICKUITEST_COMMIT <commit>)
+```
+
+```cmake
+# cmake/fetch-quickuitest.cmake: cmake -DDEST=<folder> -P cmake/fetch-quickuitest.cmake
+include(${CMAKE_CURRENT_LIST_DIR}/QuickUiTestPin.cmake)
+include(FetchContent)
+FetchContent_Populate(quickuitest
+    GIT_REPOSITORY ${QUICKUITEST_REPOSITORY}
+    GIT_TAG ${QUICKUITEST_COMMIT}
+    SOURCE_DIR ${DEST}/src
+    BINARY_DIR ${DEST}/build
+    SUBBUILD_DIR ${DEST}/subbuild
+    QUIET)
+```
+
+The start script then sources `<folder>/src/scripts/...` and passes
+`-DFETCHCONTENT_SOURCE_DIR_QUICKUITEST=<folder>/src` to the configure step, so the build
+uses the same checkout.
+
+On an iPhone the program is started with `devicectl device process launch --console`, which
+hands every signal on to the app: Ctrl-C in the terminal ends the app on the phone at once,
+and its run is lost. Let a run end by itself.
 
 ## The example
 
