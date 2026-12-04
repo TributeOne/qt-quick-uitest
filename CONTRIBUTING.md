@@ -26,14 +26,15 @@ messages, issues and pull requests.
 ## Repository layout
 
 ```
-src/quickuitest/   C++ sources of the QML module
-qml/               QML types of the module
-cmake/             the CMake function an app calls to declare its scenario program
-scripts/           start scripts: run, result, iPhone over devicectl
-tests/             the harness's own tests
-examples/          a small app with scenarios, as the README shows it
-docs/              documentation
-docs/decisions/    decision records: what was decided and why
+src/quickuitest/         C++ sources of the QML module
+src/quickuitestremote/   C++ sources of the receiver of a remote controller
+qml/                     QML types of the module
+cmake/                   the CMake functions an app calls
+scripts/                 start scripts (run, result, iPhone over devicectl), the MCP server
+tests/                   the harness's own tests
+examples/                a small app with scenarios, as the README shows it
+docs/                    documentation
+docs/decisions/          decision records: what was decided and why
 ```
 
 New top-level directories need a reason that none of the above covers.
@@ -96,6 +97,13 @@ New top-level directories need a reason that none of the above covers.
 - Values of one machine or one account (the signing team ID, a device ID) come from the
   environment or from a local settings file that git ignores, never from the script.
 
+## Python
+
+- Only the standard library: a script runs with the `python3` that is there, and nothing
+  is installed for it.
+- A program says in its docstring what it runs and what it prints. Names follow PEP 8;
+  lines are at most 100 columns. The file is named like a shell script: `remote-mcp.py`.
+
 ## Source files
 
 Every source file starts with:
@@ -115,8 +123,9 @@ with the comment sign of its language.
 
 ## Tests
 
-- The harness has its own tests: the plain C++ parts under Qt Test, the runner under Qt
-  Quick Test on a small window of the test's own. They run offscreen.
+- The harness has its own tests: the plain C++ parts and the receiver under Qt Test, the
+  runner under Qt Quick Test on a small window of the test's own, the MCP server with the
+  example. They run offscreen.
 - Test code is not part of the library an app links.
 - A change is done when the tests pass on macOS and the iOS build of the example links.
   Changes that touch the run on a device are also tested by hand on a device before a

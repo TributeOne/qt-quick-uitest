@@ -10,6 +10,10 @@ every click, and a summary with the result of the run.
 - The harness knows no app. The app passes in its window, its scenarios and the names that
   are its own.
 
+Beside scenarios, an app's test build can be driven step by step: a receiver in the app
+takes commands, and an MCP server offers them to an agent as tools (see
+[Driving an app step by step](#driving-an-app-step-by-step)).
+
 Supported is what was run: macOS, and an iPhone on a cable (see [Status](#status)). Views
 that are not Qt Quick items, such as native bars over the Qt content and system dialogs, are
 out of reach of Qt Quick Test and do not appear in the pictures.
@@ -227,6 +231,25 @@ On an iPhone the program is started with `devicectl device process launch --cons
 hands every signal on to the app: Ctrl-C in the terminal ends the app on the phone at once,
 and its run is lost. Let a run end by itself.
 
+## Driving an app step by step
+
+A scenario is a fixed script. For a check by hand, where an agent looks at a page, decides,
+taps and looks again, an app links the receiver of a remote controller into a test build:
+
+```cmake
+set(QUICKUITEST_BUILD_REMOTE ON)          # before the harness is fetched
+quickuitest_link_remote(my_app_remote)
+```
+
+and calls `QuickUiTest::Remote::start()` in that build's `main()`. `scripts/remote-mcp.py`
+is an MCP server that starts the build on the Mac or on an iPhone on a cable and offers
+`tree`, `tap`, `click`, `get`, `wait`, `scroll`, `screenshot` and `warnings` as tools.
+
+The receiver is for test builds only: whoever reaches its port drives the app. It is built
+only on request, starts only with `QUICKUITEST_REMOTE=1` in the environment and listens on
+the loopback interface. [docs/remote-control.md](docs/remote-control.md) has the config
+file, the tools, the protocol and the limits.
+
 ## The example
 
 `examples/counter` is a small app with two scenarios. On the Mac, from the repository root:
@@ -251,10 +274,14 @@ examples/counter/run-scenarios-ios.sh
 
 `scenarios.local.env` is ignored by git: the team id and the device id stay on the machine.
 
+With `-DQUICKUITEST_BUILD_REMOTE=ON` the example also builds `counter_remote`, the app with
+the receiver of a remote controller.
+
 ## Building and testing the harness itself
 
 ```sh
-qt-cmake -S . -B build -G Ninja -DQUICKUITEST_BUILD_TESTS=ON -DQUICKUITEST_BUILD_EXAMPLES=ON
+qt-cmake -S . -B build -G Ninja -DQUICKUITEST_BUILD_TESTS=ON -DQUICKUITEST_BUILD_EXAMPLES=ON \
+    -DQUICKUITEST_BUILD_REMOTE=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
@@ -274,10 +301,15 @@ xcodebuild -project build-ios/QuickUiTest.xcodeproj -scheme counter_scenarios \
 - macOS: the harness's tests and the example's scenarios run, with Qt 6.11.
 - iPhone: the example's scenarios run on a phone on a cable, started with
   `run-scenarios-ios.sh` (build, install, run, the run folder copied back), with Qt 6.11.
+- The remote control: its tests run on macOS; the example's test build was driven through
+  the MCP server on a phone on a cable. What ran where is in
+  [docs/remote-control.md](docs/remote-control.md#what-was-run).
 - No other platform was run, and none is claimed.
 
 ## Documentation
 
+- [docs/remote-control.md](docs/remote-control.md): driving an app's test build command by
+  command.
 - [CONTRIBUTING.md](CONTRIBUTING.md): the conventions of the repo.
 - [docs/decisions/](docs/decisions/README.md): what was decided and why.
 
