@@ -11,6 +11,7 @@
 #include <cstdio>
 
 #include "clickmarks.h"
+#include "itemsearch.h"
 #include "names.h"
 
 using namespace QuickUiTest;
@@ -25,24 +26,6 @@ ScenarioInfo scenarioInfoOf(const QVariantMap &scenario)
     info.required = scenario.value(QStringLiteral("required")).toBool();
     info.onlyWhenNamed = scenario.value(QStringLiteral("onlyWhenNamed")).toBool();
     return info;
-}
-
-QQuickItem *visualRootOf(QObject *root)
-{
-    if (auto *window = qobject_cast<QQuickWindow *>(root))
-        return window->contentItem();
-    return qobject_cast<QQuickItem *>(root);
-}
-
-// Every item named objectName under item, in drawing order.
-void collectNamed(QQuickItem *item, const QString &objectName, QList<QQuickItem *> &found)
-{
-    const QList<QQuickItem *> children = item->childItems();
-    for (QQuickItem *child : children) {
-        if (child->objectName() == objectName)
-            found.append(child);
-        collectNamed(child, objectName, found);
-    }
 }
 
 } // namespace
@@ -287,16 +270,8 @@ QObject *RunRecorder::find(QObject *root, const QString &objectName) const
     if (!root)
         return nullptr;
     if (QQuickItem *visualRoot = visualRootOf(root)) {
-        QList<QQuickItem *> found;
-        collectNamed(visualRoot, objectName, found);
-        // isVisible() is the effective visibility: the item's own and
-        // every ancestor's.
-        for (QQuickItem *item : std::as_const(found)) {
-            if (item->isVisible())
-                return item;
-        }
-        if (!found.isEmpty())
-            return found.first();
+        if (QQuickItem *item = firstShowing(itemsNamed(visualRoot, objectName)))
+            return item;
     }
     return root->findChild<QObject *>(objectName);
 }
@@ -304,11 +279,8 @@ QObject *RunRecorder::find(QObject *root, const QString &objectName) const
 QList<QObject *> RunRecorder::findAll(QObject *root, const QString &objectName) const
 {
     QList<QObject *> all;
-    if (QQuickItem *visualRoot = visualRootOf(root)) {
-        QList<QQuickItem *> found;
-        collectNamed(visualRoot, objectName, found);
-        for (QQuickItem *item : std::as_const(found))
-            all.append(item);
-    }
+    const QList<QQuickItem *> found = itemsNamed(visualRootOf(root), objectName);
+    for (QQuickItem *item : found)
+        all.append(item);
     return all;
 }

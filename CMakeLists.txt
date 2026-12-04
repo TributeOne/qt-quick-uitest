@@ -79,6 +79,7 @@ qt_add_qml_module(quickuitest
     SOURCES
         src/quickuitest/clickmarks.cpp src/quickuitest/clickmarks.h
         src/quickuitest/config.cpp src/quickuitest/config.h
+        src/quickuitest/itemsearch.cpp src/quickuitest/itemsearch.h
         src/quickuitest/runrecorder.cpp src/quickuitest/runrecorder.h
         src/quickuitest/names.cpp src/quickuitest/names.h
         src/quickuitest/runfiles.cpp src/quickuitest/runfiles.h
