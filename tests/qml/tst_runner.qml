@@ -3,6 +3,7 @@
 
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Controls
 import QuickUiTest
 import QuickUiTestTests
 
@@ -460,6 +461,43 @@ Item {
         name: "content-size"
         run: ctx => {
             ctx.step("read", () => root.trail.push(ctx.window.contentItem.width + " x " + ctx.window.contentItem.height));
+        }
+    }
+
+    // An "app" whose window has a header: its content is lower than the
+    // window, and a bar lies at the content's bottom.
+    Component {
+        id: headedAppComponent
+
+        ApplicationWindow {
+            width: 320
+            height: 200
+
+            header: Rectangle {
+                height: 40
+                color: "#404850"
+            }
+
+            Rectangle {
+                objectName: "bottomBar"
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 20
+                color: "#808890"
+            }
+        }
+    }
+
+    UiScenario {
+        id: readsBottomBar
+
+        name: "bottom-bar"
+        run: ctx => {
+            ctx.step("read", () => {
+                const bar = ctx.find("bottomBar");
+                root.trail.push("content " + ctx.window.contentItem.height + ", bar ends at " + bar.mapToItem(null, 0, bar.height).y);
+            });
         }
     }
 
@@ -1169,6 +1207,14 @@ Item {
         function test_the_content_item_has_the_windows_size() {
             compare(run([readsContentSize]), "passed");
             compare(root.trail, ["320 x 200"]);
+        }
+
+        // A window with a header lays out its content itself, below the
+        // header: the content keeps that size.
+        function test_the_content_below_a_header_keeps_its_size() {
+            startApp = () => headedAppComponent.createObject(root);
+            compare(run([readsBottomBar]), "passed");
+            compare(root.trail, ["content 160, bar ends at 200"]);
         }
 
         function test_an_app_that_does_not_start_fails_the_launch() {
