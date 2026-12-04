@@ -24,9 +24,13 @@
 # examples/counter (QUICKUITEST_BUILD_EXAMPLES=ON) is a small app with its
 # scenario program.
 #
-# The harness's own tests (QUICKUITEST_BUILD_TESTS=ON) are two ctest entries:
+# The target quickuitestremote (QUICKUITEST_BUILD_REMOTE=ON) is the receiver
+# of a remote controller, for an app's test build: see docs/remote-control.md.
+#
+# The harness's own tests (QUICKUITEST_BUILD_TESTS=ON) are ctest entries:
 # tst_quickuitest (the pure parts) and tst_scenariorunner (the runner on a
-# small window of its own, offscreen). Standalone:
+# small window of its own, offscreen), and with the receiver tst_remote.
+# Standalone:
 #
 #   qt-cmake -S . -B build -G Ninja -DQUICKUITEST_BUILD_TESTS=ON
 #   cmake --build build && ctest --test-dir build --output-on-failure
@@ -41,9 +45,14 @@ endif()
 option(QUICKUITEST_BUILD_TESTS "Build the harness's own tests" OFF)
 option(QUICKUITEST_BUILD_EXAMPLES "Build the example app and its scenario program" OFF)
 
+option(QUICKUITEST_BUILD_REMOTE "Build the receiver of a remote controller, for test builds" OFF)
+
 set(QUICKUITEST_QT_COMPONENTS Core Gui Qml Quick QuickTest)
-if(QUICKUITEST_BUILD_TESTS)
+if(QUICKUITEST_BUILD_TESTS OR QUICKUITEST_BUILD_REMOTE)
     list(APPEND QUICKUITEST_QT_COMPONENTS Test)
+endif()
+if(QUICKUITEST_BUILD_REMOTE)
+    list(APPEND QUICKUITEST_QT_COMPONENTS Network)
 endif()
 find_package(Qt6 6.8 REQUIRED COMPONENTS ${QUICKUITEST_QT_COMPONENTS})
 if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
@@ -101,6 +110,22 @@ target_link_libraries(quickuitest PUBLIC Qt::Core Qt::Gui Qt::Qml Qt::Quick)
 # quickuitest_add_scenarios(), with which an app declares its scenario program.
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/QuickUiTestScenarios.cmake)
 
+# The receiver of a remote controller: a library an app links into a test
+# build with quickuitest_link_remote(). It drives the app with Qt Test's
+# events, so it is never part of a build an app ships.
+if(QUICKUITEST_BUILD_REMOTE)
+    qt_add_library(quickuitestremote STATIC
+        src/quickuitestremote/controller.cpp src/quickuitestremote/controller.h
+        src/quickuitestremote/messagelog.cpp src/quickuitestremote/messagelog.h
+        src/quickuitestremote/remote.cpp src/quickuitestremote/remote.h
+        src/quickuitestremote/server.cpp src/quickuitestremote/server.h)
+    target_include_directories(quickuitestremote PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
+    target_link_libraries(quickuitestremote
+        PUBLIC Qt::Core
+        PRIVATE quickuitest Qt::Gui Qt::Qml Qt::Quick Qt::Network Qt::Test)
+    include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/QuickUiTestRemote.cmake)
+endif()
+
 if(QUICKUITEST_BUILD_EXAMPLES)
     add_subdirectory(examples/counter)
 endif()
@@ -133,4 +158,18 @@ if(QUICKUITEST_BUILD_TESTS)
     set_tests_properties(tst_scenariorunner PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
         TIMEOUT 300)
+
+    # The receiver, on a small window of the test's own.
+    if(QUICKUITEST_BUILD_REMOTE)
+        qt_add_executable(tst_remote tests/tst_remote.cpp)
+        target_compile_definitions(tst_remote PRIVATE
+            REMOTE_TEST_PAGE="${CMAKE_CURRENT_SOURCE_DIR}/tests/remote/Page.qml")
+        target_link_libraries(tst_remote PRIVATE
+            quickuitestremote Qt::Gui Qt::Qml Qt::Quick Qt::Network Qt::Test)
+        add_test(NAME tst_remote COMMAND tst_remote)
+        set_tests_properties(tst_remote PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+            TIMEOUT 120)
+
+    endif()
 endif()

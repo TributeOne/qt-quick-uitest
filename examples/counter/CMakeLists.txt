@@ -10,6 +10,8 @@
 #   counter             the app as a person starts it
 #   counter_scenarios   the scenario program: Qt Quick Test runs
 #                       scenarios/tst_scenarios.qml against the module Counter
+#   counter_remote      the app with the receiver of a remote controller,
+#                       where QUICKUITEST_BUILD_REMOTE is ON
 #
 # The scenarios lie in a folder of their own, so the app's QML import scan
 # finds nothing of them.
@@ -21,6 +23,10 @@ set(COUNTER_APP_ID "com.example.counter")
 # that the signing team can register.
 set(COUNTER_SCENARIOS_BUNDLE_ID "com.example.counter.scenarios" CACHE STRING
     "Bundle id of the example's scenario program on an iPhone")
+
+# The bundle id of the app with the receiver on an iPhone, as above.
+set(COUNTER_REMOTE_BUNDLE_ID "com.example.counter.remote" CACHE STRING
+    "Bundle id of the example app with the receiver on an iPhone")
 
 # At the module's root, as the harness's own QML files are.
 set_source_files_properties(qml/Main.qml PROPERTIES QT_RESOURCE_ALIAS Main.qml)
@@ -54,3 +60,17 @@ qt_add_qml_module(counter_scenarios
 target_include_directories(counter_scenarios PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/scenarios)
 target_compile_definitions(counter_scenarios PRIVATE COUNTER_APP_ID="${COUNTER_APP_ID}")
 target_link_libraries(counter_scenarios PRIVATE counterappplugin)
+
+# The app as a test build that a remote controller drives. A target of its
+# own: the app itself never links the receiver.
+if(QUICKUITEST_BUILD_REMOTE)
+    qt_add_executable(counter_remote remote/main.cpp)
+    target_link_libraries(counter_remote PRIVATE counterappplugin Qt::Gui Qt::Qml Qt::Quick)
+    quickuitest_link_remote(counter_remote)
+    if(IOS)
+        set_target_properties(counter_remote PROPERTIES
+            MACOSX_BUNDLE TRUE
+            MACOSX_BUNDLE_GUI_IDENTIFIER "${COUNTER_REMOTE_BUNDLE_ID}"
+            XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER "${COUNTER_REMOTE_BUNDLE_ID}")
+    endif()
+endif()
