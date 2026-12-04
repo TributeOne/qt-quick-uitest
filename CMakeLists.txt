@@ -29,8 +29,8 @@
 #
 # The harness's own tests (QUICKUITEST_BUILD_TESTS=ON) are ctest entries:
 # tst_quickuitest (the pure parts) and tst_scenariorunner (the runner on a
-# small window of its own, offscreen), and with the receiver tst_remote.
-# Standalone:
+# small window of its own, offscreen), and with the receiver tst_remote and
+# tst_remote_mcp (the MCP server with the example). Standalone:
 #
 #   qt-cmake -S . -B build -G Ninja -DQUICKUITEST_BUILD_TESTS=ON
 #   cmake --build build && ctest --test-dir build --output-on-failure
@@ -171,5 +171,14 @@ if(QUICKUITEST_BUILD_TESTS)
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
             TIMEOUT 120)
 
+        # The MCP server, driving the example's test build.
+        find_package(Python3 COMPONENTS Interpreter)
+        if(QUICKUITEST_BUILD_EXAMPLES AND Python3_FOUND)
+            add_test(NAME tst_remote_mcp COMMAND ${Python3_EXECUTABLE}
+                ${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_remote_mcp.py
+                ${CMAKE_CURRENT_SOURCE_DIR}/scripts/remote-mcp.py
+                $<TARGET_FILE:counter_remote>)
+            set_tests_properties(tst_remote_mcp PROPERTIES TIMEOUT 120)
+        endif()
     endif()
 endif()
