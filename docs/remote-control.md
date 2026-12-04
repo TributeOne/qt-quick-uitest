@@ -16,8 +16,9 @@ Whoever reaches the port drives the app: taps, reads every property an item has,
 pictures. So:
 
 - The receiver is built only where the harness is configured with
-  `QUICKUITEST_BUILD_REMOTE=ON`, and it links Qt Test. Link it to a target that exists for
-  tests, never to the program an app ships.
+  `QUICKUITEST_BUILD_REMOTE=ON`, and it links Qt Test. It belongs in a build made for
+  tests, never in the build an app ships: a target of its own, or the app's own target
+  behind a build option that is off by default and off in a release.
 - Linked in, it still starts only when the environment says `QUICKUITEST_REMOTE=1`.
 - It listens on the loopback interface only, on a Mac and on a phone, and takes one
   controller at a time.
@@ -107,10 +108,10 @@ Building and signing stay with the project. The server starts what was built.
 | `start` | starts the app on `mac` or `iphone` and connects; `install`, `restart` |
 | `stop` | ends the app as its own quit does; with `keepRunning` only the connection goes |
 | `tree` | the visible items, nested: those with a name or a text; `root`, `depth`, `all`; with `name` or `prefix` a flat list by objectName |
-| `tap`, `click` | a finger, or the mouse, on an item: in its middle or at `x`, `y` |
+| `tap`, `click` | a finger, or the mouse, on an item: in its middle or at `x`, `y`; `force` |
 | `get` | a property of an item, or of the window |
 | `wait` | until an item is `visible`, `exists` or is `gone`, or a property has a value; `timeout` |
-| `scroll` | an item into view, or a scrolling area `by` an amount |
+| `scroll` | an item into view, with a `margin` around it, or a scrolling area `by` an amount |
 | `screenshot` | the window as a PNG file; with `inline` also in the answer |
 | `warnings` | what the app logged as warning or critical since the last call |
 
@@ -120,9 +121,21 @@ than one item of a text is an error that lists them.
 
 An item in the tree has `objectName`, `type`, `text`, `enabled`, `x`, `y`, `width`,
 `height` (in the window), `onScreen`, and where the item has them `checked`, `value`,
-`accessibleName` and `role`. `onScreen` is false for an item that is there but outside of
-what the window shows, below the fold of a scrolling page for example: `scroll` to it, then
-`tap`. A tap on such an item fails instead of landing on whatever lies there.
+`accessibleName` and `role`. Only visible items are listed; with `root`, what lies in that
+item, without the item itself.
+
+`onScreen` is false for an item that is there but outside of what the window shows, below
+the fold of a scrolling page for example: `scroll` to it, then `tap`. A tap on such an item
+fails instead of landing on whatever lies there.
+
+`covered` is true for an item on screen whose middle lies under another item that would
+take a press: a bar over the lower end of a page, a popup. A tap there fails with
+`Covered` and names the item on top, unless `force` asks for it anyway. `scroll` says
+`covered` in its answer when the item it brought into view still lies under something;
+`margin` keeps that many pixels between the item and the scrolling area's edges, the
+height of the bar for example. A tap answers with `hit`, the item that took it. An item
+that takes no press itself, a label, is never covered: it is tapped for what lies around
+it.
 
 The app outlives its controller. When the server ends or the connection drops, the app
 keeps running, and the next `start` finds it and takes it as it is.
@@ -158,5 +171,5 @@ printf '%s\n' '{"cmd":"tap","target":"saveButton"}' | nc 127.0.0.1 47800
 - iPhone: the example's test build on a phone on a cable, installed and started by the MCP
   server, with `tree`, `tap`, `wait`, `get`, `screenshot`, `warnings`, a dropped and
   retaken connection, and `stop`. A command took about a millisecond over `iproxy`, a
-  picture of the whole screen under a tenth of a second. `scroll` ran in the receiver's
-  tests on macOS only: the example has no scrolling page.
+  picture of the whole screen under a tenth of a second. `scroll`, `covered` and `force`
+  ran in the receiver's tests on macOS only: the example has no scrolling page and no bar.

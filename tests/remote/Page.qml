@@ -5,13 +5,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // The "app" of tst_remote: a button that counts taps, a switch-like item,
-// two items of one text, and a page that scrolls with a row below the
-// fold.
+// two items of one text, a page that scrolls with a row below the fold, and
+// a bar over the page's lower end.
 Window {
     id: window
 
     property int presses: 0
     property string lastPointer: ""
+    property int barPresses: 0
 
     width: 320
     height: 400
@@ -117,6 +118,21 @@ Window {
             objectName: "row-18"
             y: 1040
             text: "Row eighteen"
+        }
+    }
+
+    // A bar over the lower end of the page, as an app lays one over a list:
+    // what the page scrolls to its end lies under it.
+    Rectangle {
+        objectName: "bar"
+        x: 0
+        y: 360
+        width: 320
+        height: 40
+        color: "#111827"
+
+        TapHandler {
+            onTapped: window.barPresses += 1
         }
     }
 }

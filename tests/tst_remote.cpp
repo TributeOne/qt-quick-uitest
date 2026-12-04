@@ -40,6 +40,7 @@ private slots:
     void waitAnswersWhenItHoldsOrAfterItsTimeout();
     void scrollBringsAnItemIntoView();
     void scrollMovesByAnAmountWithinBounds();
+    void aPressOnACoveredItemIsRefused();
     void aScreenshotIsThePngOfTheWindow();
     void warningsAreTakenOnce();
     void anUnknownCommandIsRefused();
@@ -99,6 +100,7 @@ void tst_Remote::init()
 {
     m_window->setProperty("presses", 0);
     m_window->setProperty("lastPointer", QString());
+    m_window->setProperty("barPresses", 0);
     m_window->findChild<QObject *>(QStringLiteral("page"))->setProperty("contentY", 0);
     m_window->findChild<QObject *>(QStringLiteral("toggle"))->setProperty("checked", false);
     run({ { QStringLiteral("cmd"), QStringLiteral("warnings") } });
@@ -308,16 +310,23 @@ void tst_Remote::waitAnswersWhenItHoldsOrAfterItsTimeout()
 
 void tst_Remote::scrollBringsAnItemIntoView()
 {
-    QJsonObject answer = run({ { QStringLiteral("cmd"), QStringLiteral("scroll") },
-                               { QStringLiteral("target"), QStringLiteral("toggle") } });
+    const QJsonObject toggle{ { QStringLiteral("target"), QStringLiteral("toggle") } };
+    // With room below it, so that the bar over the page's end is clear.
+    QJsonObject request = toggle;
+    request.insert(QStringLiteral("cmd"), QStringLiteral("scroll"));
+    request.insert(QStringLiteral("margin"), 40);
+    QJsonObject answer = run(request);
     QCOMPARE(answer.value(QStringLiteral("ok")).toBool(), true);
     QCOMPARE(answer.value(QStringLiteral("onScreen")).toBool(), true);
-    // As little as needed: the item's bottom at the page's bottom.
-    QCOMPARE(answer.value(QStringLiteral("contentY")).toDouble(), 600.0);
+    QVERIFY(!answer.contains(QStringLiteral("covered")));
+    // As little as needed: the item's bottom, and the margin, at the
+    // page's bottom.
+    QCOMPARE(answer.value(QStringLiteral("contentY")).toDouble(), 640.0);
 
     answer = run({ { QStringLiteral("cmd"), QStringLiteral("tap") },
                    { QStringLiteral("target"), QStringLiteral("toggle") } });
     QCOMPARE(answer.value(QStringLiteral("ok")).toBool(), true);
+    QCOMPARE(answer.value(QStringLiteral("hit")).toString(), QStringLiteral("toggle"));
     answer = run({ { QStringLiteral("cmd"), QStringLiteral("wait") },
                    { QStringLiteral("target"), QStringLiteral("toggle") },
                    { QStringLiteral("property"), QStringLiteral("checked") },
@@ -333,6 +342,54 @@ void tst_Remote::scrollBringsAnItemIntoView()
                    { QStringLiteral("target"), QStringLiteral("button") } });
     QCOMPARE(error(answer).value(QStringLiteral("type")).toString(),
              QStringLiteral("NoScrollArea"));
+}
+
+void tst_Remote::aPressOnACoveredItemIsRefused()
+{
+    // Into view without a margin: the item's bottom at the page's bottom,
+    // which is where the bar lies over the page.
+    QJsonObject answer = run({ { QStringLiteral("cmd"), QStringLiteral("scroll") },
+                               { QStringLiteral("target"), QStringLiteral("toggle") } });
+    QCOMPARE(answer.value(QStringLiteral("contentY")).toDouble(), 600.0);
+    QCOMPARE(answer.value(QStringLiteral("onScreen")).toBool(), true);
+    QCOMPARE(answer.value(QStringLiteral("covered")).toBool(), true);
+
+    // The tree says so too, and not of an item nothing lies over.
+    answer = run({ { QStringLiteral("cmd"), QStringLiteral("tree") } });
+    const QJsonArray items = answer.value(QStringLiteral("items")).toArray();
+    QCOMPARE(named(items, QStringLiteral("toggle")).value(QStringLiteral("covered")).toBool(),
+             true);
+    QVERIFY(!named(items, QStringLiteral("button")).contains(QStringLiteral("covered")));
+    QVERIFY(!named(items, QStringLiteral("bar")).contains(QStringLiteral("covered")));
+
+    // The bar would take the press: refused, and nothing was pressed.
+    answer = run({ { QStringLiteral("cmd"), QStringLiteral("tap") },
+                   { QStringLiteral("target"), QStringLiteral("toggle") } });
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("Covered"));
+    QVERIFY2(error(answer)
+                     .value(QStringLiteral("message"))
+                     .toString()
+                     .contains(QStringLiteral("is covered there by the item named bar")),
+             qPrintable(error(answer).value(QStringLiteral("message")).toString()));
+    QTest::qWait(50);
+    QCOMPARE(m_window->property("barPresses").toInt(), 0);
+    QCOMPARE(m_window->findChild<QObject *>(QStringLiteral("toggle"))->property("checked").toBool(),
+             false);
+
+    // Asked for by name, the press goes where it goes.
+    answer = run({ { QStringLiteral("cmd"), QStringLiteral("tap") },
+                   { QStringLiteral("target"), QStringLiteral("toggle") },
+                   { QStringLiteral("force"), true } });
+    QCOMPARE(answer.value(QStringLiteral("hit")).toString(), QStringLiteral("bar"));
+    QTRY_COMPARE(m_window->property("barPresses").toInt(), 1);
+
+    // A label takes no press itself: tapped by its text, what lies around
+    // it takes it, and that is no cover.
+    answer = run({ { QStringLiteral("cmd"), QStringLiteral("tap") },
+                   { QStringLiteral("target"),
+                     QJsonObject{ { QStringLiteral("text"), QStringLiteral("Press") } } } });
+    QCOMPARE(answer.value(QStringLiteral("ok")).toBool(), true);
+    QCOMPARE(answer.value(QStringLiteral("hit")).toString(), QStringLiteral("button"));
 }
 
 void tst_Remote::scrollMovesByAnAmountWithinBounds()

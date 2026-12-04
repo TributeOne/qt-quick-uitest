@@ -130,6 +130,73 @@ bool onScreen(const QQuickItem *item)
             && pointShows(item, rectInWindow(item).center());
 }
 
+// Whether a press on the item is taken by it: it accepts the mouse or
+// touch, or holds a pointer handler.
+bool takesPointer(const QQuickItem *item)
+{
+    if (!item->isEnabled())
+        return false;
+    // A Text accepts the mouse for the links it may hold, and lets every
+    // other press through to what lies under it.
+    if (item->inherits("QQuickText"))
+        return false;
+    if (item->acceptedMouseButtons() != Qt::NoButton || item->acceptTouchEvents())
+        return true;
+    const QObjectList children = item->children();
+    for (const QObject *child : children) {
+        if (child->inherits("QQuickPointerHandler") && child->property("enabled").toBool())
+            return true;
+    }
+    return false;
+}
+
+// The item under item, or item itself, that takes a press at point (in
+// the window): the one drawn on top. Null when none does.
+const QQuickItem *takerAt(const QQuickItem *item, const QPointF &point)
+{
+    if (!item->isVisible())
+        return nullptr;
+    const bool inside = item->contains(item->mapFromScene(point));
+    if (item->clip() && !inside)
+        return nullptr;
+    QList<QQuickItem *> children = item->childItems();
+    std::stable_sort(children.begin(), children.end(),
+                     [](const QQuickItem *a, const QQuickItem *b) { return a->z() < b->z(); });
+    for (auto child = children.crbegin(); child != children.crend(); ++child) {
+        if (const QQuickItem *taker = takerAt(*child, point))
+            return taker;
+    }
+    return inside && takesPointer(item) ? item : nullptr;
+}
+
+bool isWithin(const QQuickItem *item, const QQuickItem *ancestor)
+{
+    for (; item; item = item->parentItem()) {
+        if (item == ancestor)
+            return true;
+    }
+    return false;
+}
+
+// The item that takes a press at point instead of item: one drawn over it,
+// a bar over the end of a page, say. Null when the press reaches item, and
+// also when nothing in item takes a press at all: a label is tapped for
+// what lies around it.
+const QQuickItem *coverOf(const QQuickItem *item, const QPointF &point)
+{
+    const QQuickWindow *window = item->window();
+    const QQuickItem *taker = window ? takerAt(window->contentItem(), point) : nullptr;
+    if (!taker || isWithin(taker, item) || !takerAt(item, point))
+        return nullptr;
+    return taker;
+}
+
+QString nameOrType(const QQuickItem *item)
+{
+    return item->objectName().isEmpty() ? QStringLiteral("a ") + typeOf(item)
+                                        : QStringLiteral("the item named ") + item->objectName();
+}
+
 QJsonObject describe(const QQuickItem *item)
 {
     QJsonObject description;
@@ -145,7 +212,10 @@ QJsonObject describe(const QQuickItem *item)
     description.insert(QStringLiteral("y"), std::round(rect.y()));
     description.insert(QStringLiteral("width"), std::round(rect.width()));
     description.insert(QStringLiteral("height"), std::round(rect.height()));
-    description.insert(QStringLiteral("onScreen"), onScreen(item));
+    const bool shows = onScreen(item);
+    description.insert(QStringLiteral("onScreen"), shows);
+    if (shows && coverOf(item, rect.center()))
+        description.insert(QStringLiteral("covered"), true);
     const QVariant checked = item->property("checked");
     if (checked.typeId() == QMetaType::Bool)
         description.insert(QStringLiteral("checked"), checked.toBool());
@@ -313,12 +383,13 @@ void setContentPosition(QQuickItem *flickable, const char *axis, qreal wanted)
 
 // Moves the area so that it shows item: as little as needed, the item's
 // start first when the item is larger than the area.
-void bringIntoView(QQuickItem *flickable, const QQuickItem *item)
+void bringIntoView(QQuickItem *flickable, const QQuickItem *item, qreal margin)
 {
     const auto *content = flickable->property("contentItem").value<QQuickItem *>();
     if (!content)
         return;
-    const QRectF rect = item->mapRectToItem(content, QRectF(0, 0, item->width(), item->height()));
+    const QRectF rect = item->mapRectToItem(content, QRectF(0, 0, item->width(), item->height()))
+                                .adjusted(-margin, -margin, margin, margin);
     const qreal y = flickable->property("contentY").toReal();
     if (rect.top() < y || rect.height() > flickable->height())
         setContentPosition(flickable, "Y", rect.top());
@@ -465,6 +536,20 @@ QJsonObject Controller::press(QQuickWindow *window, const QJsonObject &request, 
                                                 " scroll it into view first."));
     }
     const QPoint point = inWindow.toPoint();
+    // Named now: the press may be the end of the item.
+    const QQuickItem *taker = takerAt(window->contentItem(), point);
+    const QString hit = !taker              ? QString()
+            : taker->objectName().isEmpty() ? typeOf(taker)
+                                            : taker->objectName();
+    if (!request.value(QStringLiteral("force")).toBool()) {
+        if (const QQuickItem *cover = coverOf(item, point)) {
+            return failure(
+                    QStringLiteral("Covered"),
+                    what + QStringLiteral(" is covered there by ") + nameOrType(cover)
+                            + QStringLiteral(", which would take the press; scroll further"
+                                             " (scroll takes a margin) or press elsewhere."));
+        }
+    }
     if (finger) {
         if (!m_finger)
             m_finger = QTest::createTouchDevice();
@@ -476,6 +561,9 @@ QJsonObject Controller::press(QQuickWindow *window, const QJsonObject &request, 
     QJsonObject answer = success();
     answer.insert(QStringLiteral("x"), point.x());
     answer.insert(QStringLiteral("y"), point.y());
+    // Who was there to take it, for a caller that pressed a label.
+    if (!hit.isEmpty())
+        answer.insert(QStringLiteral("hit"), hit);
     return answer;
 }
 
@@ -620,7 +708,7 @@ void Controller::scroll(QQuickWindow *window, const QJsonObject &request, const 
         // Into view: every scrolling area around the item, the inner one
         // first.
         for (QQuickItem *area = flickableAbove(target); area; area = flickableAbove(area)) {
-            bringIntoView(area, target);
+            bringIntoView(area, target, request.value(QStringLiteral("margin")).toDouble());
             if (!moved)
                 moved = area;
         }
@@ -660,8 +748,12 @@ void Controller::scroll(QQuickWindow *window, const QJsonObject &request, const 
         QJsonObject answer = success();
         answer.insert(QStringLiteral("contentX"), now.x());
         answer.insert(QStringLiteral("contentY"), now.y());
-        if (wanted)
-            answer.insert(QStringLiteral("onScreen"), onScreen(wanted));
+        if (wanted) {
+            const bool shows = onScreen(wanted);
+            answer.insert(QStringLiteral("onScreen"), shows);
+            if (shows && coverOf(wanted, rectInWindow(wanted).center()))
+                answer.insert(QStringLiteral("covered"), true);
+        }
         reply(answer);
     });
     timer->start(pollInterval);

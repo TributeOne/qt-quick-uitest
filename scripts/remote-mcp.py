@@ -118,13 +118,18 @@ TOOLS = [
         "name": "tree",
         "description": "Lists the visible items of the app's window: objectName, type, text, "
         "enabled, x/y/width/height in the window, onScreen (false: there, but outside of "
-        "what the window shows; scroll to it), checked, value, accessibleName and role "
-        "where set. By default the items that have a name or a text, nested. With name "
-        "or prefix: a flat list of the items whose objectName matches.",
+        "what the window shows; scroll to it), covered (true: another item lies over its "
+        "middle and would take a press), checked, value, accessibleName and role where "
+        "set. Hidden items are not listed. By default the items that have a name or a "
+        "text, nested. With name or prefix: a flat list of the items whose objectName "
+        "matches.",
         "inputSchema": {
             "type": "object",
             "properties": {
-                "root": dict(TARGET, description="List only what lies in this item."),
+                "root": dict(
+                    TARGET,
+                    description="List only what lies in this item, without the item itself.",
+                ),
                 "name": {"type": "string", "description": "Only items of this objectName."},
                 "prefix": {
                     "type": "string",
@@ -138,10 +143,17 @@ TOOLS = [
     {
         "name": "tap",
         "description": "Taps an item with one finger, in its middle or at x/y inside it. "
-        "Fails when the item is hidden, disabled or outside of what the window shows.",
+        "Fails when the item is hidden, disabled or outside of what the window shows, and "
+        "with Covered when another item lies over that place and would take the tap "
+        "(force: tap anyway). Answers with hit: the item that took the tap.",
         "inputSchema": {
             "type": "object",
-            "properties": {"target": TARGET, "x": {"type": "number"}, "y": {"type": "number"}},
+            "properties": {
+                "target": TARGET,
+                "x": {"type": "number"},
+                "y": {"type": "number"},
+                "force": {"type": "boolean"},
+            },
             "required": ["target"],
         },
     },
@@ -150,7 +162,12 @@ TOOLS = [
         "description": "As tap, with the left mouse button.",
         "inputSchema": {
             "type": "object",
-            "properties": {"target": TARGET, "x": {"type": "number"}, "y": {"type": "number"}},
+            "properties": {
+                "target": TARGET,
+                "x": {"type": "number"},
+                "y": {"type": "number"},
+                "force": {"type": "boolean"},
+            },
             "required": ["target"],
         },
     },
@@ -184,10 +201,16 @@ TOOLS = [
         "description": "With a target: moves every scrolling area around the item so that "
         "it shows. With by: moves a scrolling area down by that many pixels (up: negative): "
         "the target when it is one, else the one around the target, else the first that "
-        "shows. Answers when the area rests.",
+        "shows. Answers when the area rests, with covered: true when another item (a bar "
+        "over the area's end) still lies over the target: scroll again with a margin, the "
+        "room in pixels to keep between the item and the area's edges.",
         "inputSchema": {
             "type": "object",
-            "properties": {"target": TARGET, "by": {"type": "number"}},
+            "properties": {
+                "target": TARGET,
+                "by": {"type": "number"},
+                "margin": {"type": "number"},
+            },
         },
     },
     {
