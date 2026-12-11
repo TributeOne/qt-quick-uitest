@@ -75,8 +75,8 @@ def main():
         check("initialize names the server", name == "quickuitest-remote", reply)
         server.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
         names = [tool["name"] for tool in request("tools/list")["result"]["tools"]]
-        expected = ["targets", "start", "stop", "tree", "tap", "click", "get", "wait",
-                    "scroll", "screenshot", "warnings"]
+        expected = ["targets", "start", "stop", "tree", "tap", "click", "drag", "get",
+                    "wait", "scroll", "screenshot", "warnings"]
         check("the tools", names == expected, names)
         check("an unknown method is an error", "error" in request("no/such"))
 
@@ -102,6 +102,11 @@ def main():
         check("tap by text", not failed, text)
         failed, text, _ = call("get", target="countLabel", property="text")
         check("get reads the count", value(text, "value") == "0", text)
+
+        failed, text, _ = call("drag", target="incrementButton", dy=30, duration=100, hold=50)
+        check("drag", not failed and (value(text, "moves") or 0) >= 1, text)
+        failed, text, _ = call("drag", target="incrementButton")
+        check("a drag without a way is refused", failed and text.startswith("BadRequest"), text)
 
         failed, text, _ = call("tap", target="nobody")
         check("a failure is the tool's error", failed, text)

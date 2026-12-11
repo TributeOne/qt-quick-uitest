@@ -243,7 +243,8 @@ quickuitest_link_remote(my_app_remote)
 
 and calls `QuickUiTest::Remote::start()` in that build's `main()`. `scripts/remote-mcp.py`
 is an MCP server that starts the build on the Mac or on an iPhone on a cable and offers
-`tree`, `tap`, `click`, `get`, `wait`, `scroll`, `screenshot` and `warnings` as tools.
+`tree`, `tap`, `click`, `drag`, `get`, `wait`, `scroll`, `screenshot` and `warnings` as
+tools.
 
 The receiver is for test builds only: whoever reaches its port drives the app. It is built
 only on request, starts only with `QUICKUITEST_REMOTE=1` in the environment and listens on

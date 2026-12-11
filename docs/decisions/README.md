@@ -13,6 +13,7 @@ before changing it.
 | [0005](0005-run-defaults-in-the-harness.md) | The defaults of a run live in the harness, chosen per platform in CMake |
 | [0006](0006-drag-and-touch-input.md) | A scenario drags and taps, with the mouse or with a finger |
 | [0007](0007-remote-control.md) | An app's test build can be driven command by command |
+| [0008](0008-remote-drag.md) | The remote control drags with a finger |
 
 ## Adding a record
 

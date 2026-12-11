@@ -9,6 +9,7 @@
 //   hello       the protocol's version, the app, the platform, the window
 //   tree        the items the window shows
 //   tap, click  a finger or the mouse on an item
+//   drag        a finger that goes down on an item, moves and lifts
 //   get         a property of an item or of the window
 //   wait        until an item shows, exists, is gone or has a value
 //   scroll      an item into view, or a scrolling area by an amount
@@ -43,19 +44,23 @@ public:
 
     // Runs one command on the app's window and answers through reply,
     // exactly once: at once, or for wait and scroll when the app got
-    // there. The caller sends the next command after the answer.
+    // there and for drag when the finger is up. The caller sends the next
+    // command after the answer.
     void run(const QJsonObject &request, const Reply &reply);
 
 private:
     QJsonObject hello() const;
     QJsonObject tree(QQuickWindow *window, const QJsonObject &request) const;
     QJsonObject press(QQuickWindow *window, const QJsonObject &request, bool finger);
+    void drag(QQuickWindow *window, const QJsonObject &request, const Reply &reply);
     QJsonObject get(QQuickWindow *window, const QJsonObject &request) const;
     void wait(const QJsonObject &request, const Reply &reply);
     void scroll(QQuickWindow *window, const QJsonObject &request, const Reply &reply);
     QJsonObject screenshot(QQuickWindow *window) const;
 
     QPointingDevice *m_finger = nullptr;
+    // Between a drag's press and its release.
+    bool m_dragging = false;
 };
 
 } // namespace QuickUiTest::Remote

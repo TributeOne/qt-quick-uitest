@@ -16,6 +16,7 @@
 #include <QJsonDocument>
 #include <QQmlApplicationEngine>
 #include <QQuickWindow>
+#include <QSignalSpy>
 #include <QTcpSocket>
 #include <QTest>
 #include <QTimer>
@@ -41,6 +42,11 @@ private slots:
     void scrollBringsAnItemIntoView();
     void scrollMovesByAnAmountWithinBounds();
     void aPressOnACoveredItemIsRefused();
+    void aDragMovesAScrollingAreaByTouch();
+    void aShortDragFlingsAndAHeldOneDoesNot();
+    void aDragIsAPressUpdatesAndARelease();
+    void aDragNeedsAWayAndRunsAlone();
+    void aDragThatLeavesTheWindowIsRefused();
     void aScreenshotIsThePngOfTheWindow();
     void warningsAreTakenOnce();
     void anUnknownCommandIsRefused();
@@ -101,6 +107,7 @@ void tst_Remote::init()
     m_window->setProperty("presses", 0);
     m_window->setProperty("lastPointer", QString());
     m_window->setProperty("barPresses", 0);
+    m_window->setProperty("padEvents", QStringList());
     m_window->findChild<QObject *>(QStringLiteral("page"))->setProperty("contentY", 0);
     m_window->findChild<QObject *>(QStringLiteral("toggle"))->setProperty("checked", false);
     run({ { QStringLiteral("cmd"), QStringLiteral("warnings") } });
@@ -410,6 +417,238 @@ void tst_Remote::scrollMovesByAnAmountWithinBounds()
     QCOMPARE(answer.value(QStringLiteral("contentY")).toDouble(), 0.0);
 }
 
+void tst_Remote::aDragMovesAScrollingAreaByTouch()
+{
+    QObject *page = m_window->findChild<QObject *>(QStringLiteral("page"));
+    QSignalSpy dragStarted(page, SIGNAL(dragStarted()));
+    QSignalSpy dragEnded(page, SIGNAL(dragEnded()));
+    QSignalSpy movementStarted(page, SIGNAL(movementStarted()));
+    QSignalSpy flickStarted(page, SIGNAL(flickStarted()));
+
+    // The finger goes up, the page's content with it; it rests before it
+    // lifts, so the page stays where the finger left it.
+    const QJsonObject answer = run({ { QStringLiteral("cmd"), QStringLiteral("drag") },
+                                     { QStringLiteral("target"), QStringLiteral("page") },
+                                     { QStringLiteral("dy"), -150 },
+                                     { QStringLiteral("hold"), 300 } });
+    QVERIFY2(answer.value(QStringLiteral("ok")).toBool(),
+             qPrintable(error(answer).value(QStringLiteral("message")).toString()));
+    // From the page's middle, in the window.
+    QCOMPARE(answer.value(QStringLiteral("fromX")).toInt(), 160);
+    QCOMPARE(answer.value(QStringLiteral("fromY")).toInt(), 230);
+    QCOMPARE(answer.value(QStringLiteral("toX")).toInt(), 160);
+    QCOMPARE(answer.value(QStringLiteral("toY")).toInt(), 80);
+    QVERIFY2(answer.value(QStringLiteral("moves")).toInt() >= 5,
+             qPrintable(QString::number(answer.value(QStringLiteral("moves")).toInt())));
+    QCOMPARE(answer.value(QStringLiteral("hit")).toString(), QStringLiteral("page"));
+
+    // Moved by the finger, not set: the page says it was dragged. It
+    // follows the finger from where the drag was recognized.
+    QCOMPARE(dragStarted.size(), 1);
+    QCOMPARE(dragEnded.size(), 1);
+    QCOMPARE(movementStarted.size(), 1);
+    QCOMPARE(flickStarted.size(), 0);
+    const qreal contentY = page->property("contentY").toReal();
+    QVERIFY2(contentY > 100 && contentY <= 150, qPrintable(QString::number(contentY)));
+    QTRY_VERIFY(!page->property("moving").toBool());
+    QCOMPARE(page->property("contentY").toReal(), contentY);
+
+    // Across: this page scrolls down only, and stays.
+    const QJsonObject across = run({ { QStringLiteral("cmd"), QStringLiteral("drag") },
+                                     { QStringLiteral("target"), QStringLiteral("page") },
+                                     { QStringLiteral("dx"), -100 },
+                                     { QStringLiteral("duration"), 100 },
+                                     { QStringLiteral("hold"), 200 } });
+    QCOMPARE(across.value(QStringLiteral("toX")).toInt(), 60);
+    QCOMPARE(across.value(QStringLiteral("toY")).toInt(), 230);
+    QCOMPARE(page->property("contentY").toReal(), contentY);
+    QCOMPARE(page->property("contentX").toReal(), 0.0);
+}
+
+void tst_Remote::aShortDragFlingsAndAHeldOneDoesNot()
+{
+    QObject *page = m_window->findChild<QObject *>(QStringLiteral("page"));
+    QSignalSpy flickStarted(page, SIGNAL(flickStarted()));
+
+    // Short and fast, lifted in the move: the page goes on by itself.
+    QJsonObject answer = run({ { QStringLiteral("cmd"), QStringLiteral("drag") },
+                               { QStringLiteral("target"), QStringLiteral("page") },
+                               { QStringLiteral("dy"), -120 },
+                               { QStringLiteral("duration"), 100 } });
+    QCOMPARE(answer.value(QStringLiteral("ok")).toBool(), true);
+    QCOMPARE(flickStarted.size(), 1);
+    QVERIFY(page->property("flicking").toBool());
+    QTRY_VERIFY(!page->property("moving").toBool());
+    // Further than the finger went.
+    const qreal flung = page->property("contentY").toReal();
+    QVERIFY2(flung > 120, qPrintable(QString::number(flung)));
+
+    // The same way, but the finger rests before it lifts: no fling.
+    page->setProperty("contentY", 0);
+    answer = run({ { QStringLiteral("cmd"), QStringLiteral("drag") },
+                   { QStringLiteral("target"), QStringLiteral("page") },
+                   { QStringLiteral("dy"), -120 },
+                   { QStringLiteral("duration"), 100 },
+                   { QStringLiteral("hold"), 300 } });
+    QCOMPARE(answer.value(QStringLiteral("ok")).toBool(), true);
+    QCOMPARE(flickStarted.size(), 1);
+    QVERIFY(!page->property("flicking").toBool());
+    QTRY_VERIFY(!page->property("moving").toBool());
+    const qreal held = page->property("contentY").toReal();
+    QVERIFY2(held > 0 && held <= 120, qPrintable(QString::number(held)));
+}
+
+void tst_Remote::aDragIsAPressUpdatesAndARelease()
+{
+    // The pad lies at 230, 0: from 20, 28 in it, 60 to the right and 20 down.
+    const QJsonObject answer = run({ { QStringLiteral("cmd"), QStringLiteral("drag") },
+                                     { QStringLiteral("target"), QStringLiteral("pad") },
+                                     { QStringLiteral("x"), 20 },
+                                     { QStringLiteral("dx"), 60 },
+                                     { QStringLiteral("dy"), 20 },
+                                     { QStringLiteral("duration"), 200 } });
+    QCOMPARE(answer.value(QStringLiteral("ok")).toBool(), true);
+    QCOMPARE(answer.value(QStringLiteral("fromX")).toInt(), 250);
+    QCOMPARE(answer.value(QStringLiteral("fromY")).toInt(), 28);
+    QCOMPARE(answer.value(QStringLiteral("toX")).toInt(), 310);
+    QCOMPARE(answer.value(QStringLiteral("toY")).toInt(), 48);
+
+    const QStringList heard = m_window->property("padEvents").toStringList();
+    const int moves = answer.value(QStringLiteral("moves")).toInt();
+    // One press, the moves, one release, in this order. Qt Quick hands an
+    // item the moves that came within one frame as one, so the pad may hear
+    // fewer than were sent.
+    QVERIFY2(heard.size() >= 3 + 2 && heard.size() <= moves + 2,
+             qPrintable(QString::number(moves) + QStringLiteral(" moves: ")
+                        + heard.join(QStringLiteral(", "))));
+    QCOMPARE(heard.first(), QStringLiteral("press 20 28"));
+    for (qsizetype i = 1; i < heard.size() - 1; ++i)
+        QVERIFY2(heard.at(i).startsWith(QStringLiteral("update ")), qPrintable(heard.at(i)));
+    // The last move is the end of the way, and the finger lifts there.
+    QCOMPARE(heard.at(heard.size() - 2), QStringLiteral("update 80 48"));
+    QCOMPARE(heard.last(), QStringLiteral("release 80 48"));
+    // On its way: each move further right than the one before.
+    int before = 20;
+    for (qsizetype i = 1; i < heard.size() - 1; ++i) {
+        const int x = heard.at(i).section(QLatin1Char(' '), 1, 1).toInt();
+        QVERIFY2(x > before, qPrintable(heard.join(QStringLiteral(", "))));
+        before = x;
+    }
+}
+
+void tst_Remote::aDragNeedsAWayAndRunsAlone()
+{
+    const QJsonObject onPad{ { QStringLiteral("cmd"), QStringLiteral("drag") },
+                             { QStringLiteral("target"), QStringLiteral("pad") } };
+    // No way to go.
+    QJsonObject answer = run(onPad);
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("BadRequest"));
+    QJsonObject request = onPad;
+    request.insert(QStringLiteral("dx"), 0);
+    request.insert(QStringLiteral("dy"), 0);
+    answer = run(request);
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("BadRequest"));
+
+    // A time that is none, or longer than a finger drags.
+    request = onPad;
+    request.insert(QStringLiteral("dx"), 20);
+    request.insert(QStringLiteral("duration"), 0);
+    answer = run(request);
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("BadRequest"));
+    request.insert(QStringLiteral("duration"), 60000);
+    answer = run(request);
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("BadRequest"));
+    request.insert(QStringLiteral("duration"), 100);
+    request.insert(QStringLiteral("hold"), -1);
+    answer = run(request);
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("BadRequest"));
+
+    // The start is chosen, and refused, as a tap's place.
+    answer = run({ { QStringLiteral("cmd"), QStringLiteral("drag") },
+                   { QStringLiteral("target"), QStringLiteral("nobody") },
+                   { QStringLiteral("dx"), 20 } });
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("NotFound"));
+    answer = run({ { QStringLiteral("cmd"), QStringLiteral("drag") },
+                   { QStringLiteral("target"), QStringLiteral("off") },
+                   { QStringLiteral("dx"), 20 } });
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("DragFailed"));
+    QCOMPARE(error(answer).value(QStringLiteral("message")).toString(),
+             QStringLiteral("The item named off is not enabled."));
+    answer = run({ { QStringLiteral("cmd"), QStringLiteral("drag") },
+                   { QStringLiteral("target"), QStringLiteral("toggle") },
+                   { QStringLiteral("dy"), -50 } });
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("DragFailed"));
+    QVERIFY(m_window->property("padEvents").toStringList().isEmpty());
+
+    // One finger: while it drags, a second drag and a tap are refused, and
+    // the first one goes its way.
+    request = onPad;
+    request.insert(QStringLiteral("dx"), 40);
+    QJsonObject first;
+    m_controller.run(request, [&first](const QJsonObject &result) { first = result; });
+    QVERIFY(first.isEmpty());
+    answer = run(request);
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("Busy"));
+    answer = run({ { QStringLiteral("cmd"), QStringLiteral("tap") },
+                   { QStringLiteral("target"), QStringLiteral("button") } });
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("Busy"));
+    QVERIFY(first.isEmpty());
+    QTRY_COMPARE(first.value(QStringLiteral("ok")).toBool(), true);
+    QCOMPARE(m_window->property("presses").toInt(), 0);
+    const QStringList heard = m_window->property("padEvents").toStringList();
+    QCOMPARE(heard.count(QStringLiteral("press 45 28")), 1);
+    QCOMPARE(heard.last(), QStringLiteral("release 85 28"));
+
+    // The finger is free again.
+    answer = run({ { QStringLiteral("cmd"), QStringLiteral("tap") },
+                   { QStringLiteral("target"), QStringLiteral("button") } });
+    QCOMPARE(answer.value(QStringLiteral("ok")).toBool(), true);
+    QTRY_COMPARE(m_window->property("presses").toInt(), 1);
+}
+
+void tst_Remote::aDragThatLeavesTheWindowIsRefused()
+{
+    // The pad's middle lies at 275, 28 in a window of 320 by 400.
+    const QJsonObject onPad{ { QStringLiteral("cmd"), QStringLiteral("drag") },
+                             { QStringLiteral("target"), QStringLiteral("pad") },
+                             { QStringLiteral("duration"), 100 } };
+    // Past the right edge: refused before the finger goes down.
+    QJsonObject request = onPad;
+    request.insert(QStringLiteral("dx"), 45);
+    QJsonObject answer = run(request);
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("DragFailed"));
+    QCOMPARE(error(answer).value(QStringLiteral("message")).toString(),
+             QStringLiteral("The finger would leave the window: its way ends at 320, 28, and"
+                            " the window is 320 by 400 pixels."));
+    // Past the upper edge.
+    request = onPad;
+    request.insert(QStringLiteral("dy"), -29);
+    answer = run(request);
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("DragFailed"));
+    // Far out, and with force: force is for a cover, not for the window.
+    request = onPad;
+    request.insert(QStringLiteral("dx"), -100);
+    request.insert(QStringLiteral("dy"), 5000);
+    request.insert(QStringLiteral("force"), true);
+    answer = run(request);
+    QCOMPARE(error(answer).value(QStringLiteral("type")).toString(), QStringLiteral("DragFailed"));
+    QVERIFY(m_window->property("padEvents").toStringList().isEmpty());
+
+    // The last pixel inside, to the right and at the top, is still the
+    // window.
+    request = onPad;
+    request.insert(QStringLiteral("dx"), 44);
+    request.insert(QStringLiteral("dy"), -28);
+    answer = run(request);
+    QVERIFY2(answer.value(QStringLiteral("ok")).toBool(),
+             qPrintable(error(answer).value(QStringLiteral("message")).toString()));
+    QCOMPARE(answer.value(QStringLiteral("toX")).toInt(), 319);
+    QCOMPARE(answer.value(QStringLiteral("toY")).toInt(), 0);
+    const QStringList heard = m_window->property("padEvents").toStringList();
+    QCOMPARE(heard.first(), QStringLiteral("press 45 28"));
+    QCOMPARE(heard.last(), QStringLiteral("release 89 0"));
+}
+
 void tst_Remote::aScreenshotIsThePngOfTheWindow()
 {
     const QJsonObject answer = run({ { QStringLiteral("cmd"), QStringLiteral("screenshot") } });
@@ -479,6 +718,17 @@ void tst_Remote::theServerAnswersLineByLine()
     answer = readLine(socket);
     QCOMPARE(answer.value(QStringLiteral("id")).toString(), QStringLiteral("second"));
     QCOMPARE(answer.value(QStringLiteral("value")).toInt(), 1);
+
+    // A command behind a drag waits for the drag's answer.
+    socket.write("{\"id\":3,\"cmd\":\"drag\",\"target\":\"pad\",\"dx\":30,\"duration\":100}\n"
+                 "{\"id\":4,\"cmd\":\"get\",\"property\":\"padEvents\"}\n");
+    answer = readLine(socket);
+    QCOMPARE(answer.value(QStringLiteral("id")).toInt(), 3);
+    QCOMPARE(answer.value(QStringLiteral("ok")).toBool(), true);
+    answer = readLine(socket);
+    QCOMPARE(answer.value(QStringLiteral("id")).toInt(), 4);
+    QCOMPARE(answer.value(QStringLiteral("value")).toArray().last().toString(),
+             QStringLiteral("release 75 28"));
 
     socket.write("not json\n");
     answer = readLine(socket);

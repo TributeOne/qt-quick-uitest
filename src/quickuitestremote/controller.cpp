@@ -16,6 +16,7 @@
 #include <QMetaProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QSysInfo>
 #include <QTest>
 #include <QTimer>
@@ -35,6 +36,10 @@ constexpr int pollInterval = 20;
 constexpr int defaultTimeout = 5000;
 // How long a scrolled area may take to rest.
 constexpr int restTimeout = 2000;
+constexpr int defaultDragDuration = 300;
+// A drag is a finger's: longer than this, on its way or resting at its
+// end, is a mistake, and the controller waits for the answer.
+constexpr int dragTimeAtMost = 10000;
 
 QJsonObject success()
 {
@@ -356,6 +361,67 @@ QQuickItem *resolve(QQuickWindow *window, const QJsonValue &target, QJsonObject 
     return nullptr;
 }
 
+// Where a pointer goes down for a request: in the target's middle or at
+// "x", "y" inside it.
+struct PressPlace
+{
+    QPoint point;
+    // The item that is there to take the press; empty when none is.
+    QString hit;
+};
+
+// The place a request's press goes to; false with *error set, of the
+// given type, when the target cannot be reached there. As a scenario's
+// click: the pointer reaches only what shows, is enabled and has a size.
+bool findPressPlace(QQuickWindow *window, const QJsonObject &request, const QString &type,
+                    PressPlace *place, QJsonObject *error)
+{
+    const QJsonValue target = request.value(QStringLiteral("target"));
+    const QQuickItem *item = resolve(window, target, error);
+    if (!item)
+        return false;
+    const QString what = QStringLiteral("The item ") + nameForMessage(target);
+    if (!item->isVisible()) {
+        *error = failure(type, what + QStringLiteral(" is not visible."));
+        return false;
+    }
+    if (!item->isEnabled()) {
+        *error = failure(type, what + QStringLiteral(" is not enabled."));
+        return false;
+    }
+    if (item->width() <= 0 || item->height() <= 0) {
+        *error = failure(type, what + QStringLiteral(" has no size."));
+        return false;
+    }
+    const QPointF inItem(request.value(QStringLiteral("x")).toDouble(item->width() / 2),
+                         request.value(QStringLiteral("y")).toDouble(item->height() / 2));
+    const QPointF inWindow = item->mapToScene(inItem);
+    if (!pointShows(item, inWindow)) {
+        *error = failure(type,
+                         what
+                                 + QStringLiteral(" lies outside of what the window shows;"
+                                                  " scroll it into view first."));
+        return false;
+    }
+    place->point = inWindow.toPoint();
+    // Named now: the press may be the end of the item.
+    const QQuickItem *taker = takerAt(window->contentItem(), place->point);
+    place->hit = !taker                     ? QString()
+            : taker->objectName().isEmpty() ? typeOf(taker)
+                                            : taker->objectName();
+    if (!request.value(QStringLiteral("force")).toBool()) {
+        if (const QQuickItem *cover = coverOf(item, place->point)) {
+            *error = failure(
+                    QStringLiteral("Covered"),
+                    what + QStringLiteral(" is covered there by ") + nameOrType(cover)
+                            + QStringLiteral(", which would take the press; scroll further"
+                                             " (scroll takes a margin) or press elsewhere."));
+            return false;
+        }
+    }
+    return true;
+}
+
 QQuickItem *flickableAbove(QQuickItem *item)
 {
     for (QQuickItem *parent = item->parentItem(); parent; parent = parent->parentItem()) {
@@ -429,6 +495,13 @@ void Controller::run(const QJsonObject &request, const Reply &reply)
         wait(request, reply);
         return;
     }
+    // There is one finger, and it is on its way.
+    if (m_dragging && (command == QLatin1String("tap") || command == QLatin1String("drag"))) {
+        reply(failure(QStringLiteral("Busy"),
+                      QStringLiteral("A drag is on its way; send the next command after"
+                                     " its answer.")));
+        return;
+    }
     QQuickWindow *window = appWindow();
     if (!window) {
         reply(failure(QStringLiteral("NoWindow"),
@@ -441,6 +514,8 @@ void Controller::run(const QJsonObject &request, const Reply &reply)
         reply(press(window, request, true));
     else if (command == QLatin1String("click"))
         reply(press(window, request, false));
+    else if (command == QLatin1String("drag"))
+        drag(window, request, reply);
     else if (command == QLatin1String("get"))
         reply(get(window, request));
     else if (command == QLatin1String("scroll"))
@@ -511,45 +586,12 @@ QJsonObject Controller::tree(QQuickWindow *window, const QJsonObject &request) c
 
 QJsonObject Controller::press(QQuickWindow *window, const QJsonObject &request, bool finger)
 {
+    PressPlace place;
     QJsonObject error;
-    const QJsonValue target = request.value(QStringLiteral("target"));
-    const QQuickItem *item = resolve(window, target, &error);
-    if (!item)
-        return error;
-    // As a scenario's click: the pointer reaches only what shows, is
-    // enabled and has a size.
-    const QString what = QStringLiteral("The item ") + nameForMessage(target);
     const QString type = finger ? QStringLiteral("TapFailed") : QStringLiteral("ClickFailed");
-    if (!item->isVisible())
-        return failure(type, what + QStringLiteral(" is not visible."));
-    if (!item->isEnabled())
-        return failure(type, what + QStringLiteral(" is not enabled."));
-    if (item->width() <= 0 || item->height() <= 0)
-        return failure(type, what + QStringLiteral(" has no size."));
-    const QPointF inItem(request.value(QStringLiteral("x")).toDouble(item->width() / 2),
-                         request.value(QStringLiteral("y")).toDouble(item->height() / 2));
-    const QPointF inWindow = item->mapToScene(inItem);
-    if (!pointShows(item, inWindow)) {
-        return failure(type,
-                       what
-                               + QStringLiteral(" lies outside of what the window shows;"
-                                                " scroll it into view first."));
-    }
-    const QPoint point = inWindow.toPoint();
-    // Named now: the press may be the end of the item.
-    const QQuickItem *taker = takerAt(window->contentItem(), point);
-    const QString hit = !taker              ? QString()
-            : taker->objectName().isEmpty() ? typeOf(taker)
-                                            : taker->objectName();
-    if (!request.value(QStringLiteral("force")).toBool()) {
-        if (const QQuickItem *cover = coverOf(item, point)) {
-            return failure(
-                    QStringLiteral("Covered"),
-                    what + QStringLiteral(" is covered there by ") + nameOrType(cover)
-                            + QStringLiteral(", which would take the press; scroll further"
-                                             " (scroll takes a margin) or press elsewhere."));
-        }
-    }
+    if (!findPressPlace(window, request, type, &place, &error))
+        return error;
+    const QPoint point = place.point;
     if (finger) {
         if (!m_finger)
             m_finger = QTest::createTouchDevice();
@@ -562,9 +604,110 @@ QJsonObject Controller::press(QQuickWindow *window, const QJsonObject &request, 
     answer.insert(QStringLiteral("x"), point.x());
     answer.insert(QStringLiteral("y"), point.y());
     // Who was there to take it, for a caller that pressed a label.
-    if (!hit.isEmpty())
-        answer.insert(QStringLiteral("hit"), hit);
+    if (!place.hit.isEmpty())
+        answer.insert(QStringLiteral("hit"), place.hit);
     return answer;
+}
+
+void Controller::drag(QQuickWindow *window, const QJsonObject &request, const Reply &reply)
+{
+    const QPoint way(qRound(request.value(QStringLiteral("dx")).toDouble()),
+                     qRound(request.value(QStringLiteral("dy")).toDouble()));
+    const int duration = request.value(QStringLiteral("duration")).toInt(defaultDragDuration);
+    const int hold = request.value(QStringLiteral("hold")).toInt(0);
+    if (way.isNull() || duration < 1 || duration > dragTimeAtMost || hold < 0
+        || hold > dragTimeAtMost) {
+        reply(failure(QStringLiteral("BadRequest"),
+                      QStringLiteral("drag takes a target and the way of the finger in pixels,"
+                                     " dx and dy, at least one of them not 0; a duration of 1"
+                                     " to %1 ms and a hold of 0 to %1 ms.")
+                              .arg(dragTimeAtMost)));
+        return;
+    }
+    PressPlace place;
+    QJsonObject error;
+    if (!findPressPlace(window, request, QStringLiteral("DragFailed"), &place, &error)) {
+        reply(error);
+        return;
+    }
+    const QPoint from = place.point;
+    const QPoint to = from + way;
+    // The finger goes straight and starts inside: with its end inside, the
+    // whole way is. A touch outside of the window is none a finger can make.
+    if (!QRect(0, 0, window->width(), window->height()).contains(to)) {
+        reply(failure(QStringLiteral("DragFailed"),
+                      QStringLiteral("The finger would leave the window: its way ends at %1, %2,"
+                                     " and the window is %3 by %4 pixels.")
+                              .arg(to.x())
+                              .arg(to.y())
+                              .arg(window->width())
+                              .arg(window->height())));
+        return;
+    }
+    if (!m_finger)
+        m_finger = QTest::createTouchDevice();
+    m_dragging = true;
+    // Every event is sent without Qt Test running the event loop for it:
+    // the loop runs between two moves, where the app renders its frames,
+    // and no timer of this drag fires inside a move.
+    QTest::touchEvent(window, m_finger, false).press(0, from, window).commit(false);
+
+    // Lifts the finger and answers; without the window there is nothing to
+    // lift it from.
+    const QPointer<QQuickWindow> shown = window;
+    auto moves = std::make_shared<int>(0);
+    const auto lift = [this, shown, from, to, moves, reply, hit = place.hit] {
+        m_dragging = false;
+        if (!shown) {
+            reply(failure(QStringLiteral("NoWindow"),
+                          QStringLiteral("The window went away during the drag.")));
+            return;
+        }
+        QTest::touchEvent(shown, m_finger, false).release(0, to, shown).commit(false);
+        QJsonObject answer = success();
+        answer.insert(QStringLiteral("fromX"), from.x());
+        answer.insert(QStringLiteral("fromY"), from.y());
+        answer.insert(QStringLiteral("toX"), to.x());
+        answer.insert(QStringLiteral("toY"), to.y());
+        answer.insert(QStringLiteral("moves"), *moves);
+        if (!hit.isEmpty())
+            answer.insert(QStringLiteral("hit"), hit);
+        reply(answer);
+    };
+
+    // One move a frame of the display, each where the finger is by the
+    // clock: an item takes its speed from the way and the time between two
+    // moves, and a frame that came late must not slow the finger down.
+    const qreal rate = window->screen() ? window->screen()->refreshRate() : 0;
+    auto elapsed = std::make_shared<QElapsedTimer>();
+    elapsed->start();
+    auto last = std::make_shared<QPoint>(from);
+    auto *timer = new QTimer(this);
+    timer->setTimerType(Qt::PreciseTimer);
+    connect(timer, &QTimer::timeout, timer,
+            [this, timer, shown, from, to, duration, hold, elapsed, last, moves, lift] {
+                const qreal part = shown ? qreal(elapsed->nsecsElapsed()) / (duration * 1e6) : 1;
+                // The last move is the end of the way itself.
+                const QPoint point =
+                        part >= 1 ? to : (QPointF(from) + QPointF(to - from) * part).toPoint();
+                // A finger that did not get on by a pixel says nothing.
+                if (shown && point != *last) {
+                    QTest::touchEvent(shown, m_finger, false).move(0, point, shown).commit(false);
+                    *last = point;
+                    ++*moves;
+                }
+                if (part < 1)
+                    return;
+                timer->stop();
+                timer->deleteLater();
+                // Lifted in the move, the finger flings what it dragged;
+                // resting first, it leaves it where it is.
+                if (hold > 0 && shown)
+                    QTimer::singleShot(hold, Qt::PreciseTimer, this, lift);
+                else
+                    lift();
+            });
+    timer->start(rate > 0 ? std::max(1, qRound(1000 / rate)) : 16);
 }
 
 QJsonObject Controller::get(QQuickWindow *window, const QJsonObject &request) const

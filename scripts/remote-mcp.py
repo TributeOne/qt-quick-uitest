@@ -6,8 +6,8 @@
 The app links the receiver of this repo (src/quickuitestremote) and listens
 on a loopback port. This server starts the app on the Mac or on an iPhone on
 a cable, connects to the receiver and offers its commands as tools: tree,
-tap, click, get, wait, scroll, screenshot, warnings, beside targets, start
-and stop.
+tap, click, drag, get, wait, scroll, screenshot, warnings, beside targets,
+start and stop.
 
     remote-mcp.py --config <file>
 
@@ -172,6 +172,39 @@ TOOLS = [
         },
     },
     {
+        "name": "drag",
+        "description": "Drags one finger: down on an item, in its middle or at x/y inside "
+        "it (refused where a tap is: hidden, disabled, outside, Covered unless force), then "
+        "dx/dy pixels across the window in duration milliseconds, then up. A way that ends "
+        "outside of the window is refused before the finger goes down. What listens to "
+        "touch moves with it: a scrolling area scrolls (finger up: dy negative, the content "
+        "goes down the page), a page swipes. Lifted in the move the finger flings; with "
+        "hold it rests that long at the end first, and what it dragged stays there. Answers "
+        "after the finger is up, with fromX/fromY, toX/toY and moves: the touch moves sent. "
+        "The touch events are made inside the app, through Qt.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "target": TARGET,
+                "x": {"type": "number"},
+                "y": {"type": "number"},
+                "dx": {"type": "number", "description": "Pixels to the right; left: negative."},
+                "dy": {"type": "number", "description": "Pixels down; up: negative."},
+                "duration": {
+                    "type": "integer",
+                    "description": "Milliseconds on the way; default 300, at most 10000.",
+                },
+                "hold": {
+                    "type": "integer",
+                    "description": "Milliseconds at the end before the finger lifts; "
+                    "default 0, at most 10000.",
+                },
+                "force": {"type": "boolean"},
+            },
+            "required": ["target"],
+        },
+    },
+    {
         "name": "get",
         "description": "Reads a property of an item, or of the app's window without a target.",
         "inputSchema": {
@@ -231,7 +264,9 @@ TOOLS = [
     },
 ]
 
-RECEIVER_COMMANDS = {"tree", "tap", "click", "get", "wait", "scroll", "screenshot", "warnings"}
+RECEIVER_COMMANDS = {
+    "tree", "tap", "click", "drag", "get", "wait", "scroll", "screenshot", "warnings",
+}
 
 
 class Failure(Exception):

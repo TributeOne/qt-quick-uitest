@@ -5,14 +5,16 @@ pragma ComponentBehavior: Bound
 import QtQuick
 
 // The "app" of tst_remote: a button that counts taps, a switch-like item,
-// two items of one text, a page that scrolls with a row below the fold, and
-// a bar over the page's lower end.
+// a pad that takes touch itself, two items of one text, a page that scrolls
+// with a row below the fold, and a bar over the page's lower end.
 Window {
     id: window
 
     property int presses: 0
     property string lastPointer: ""
     property int barPresses: 0
+    // What the pad heard of a finger, in order: "press 45 28", "update ...".
+    property list<string> padEvents: []
 
     width: 320
     height: 400
@@ -49,6 +51,27 @@ Window {
         width: 60
         height: 40
         enabled: false
+    }
+
+    // Takes the touch events themselves, as an item with scroll physics
+    // of its own does.
+    MultiPointTouchArea {
+        id: pad
+
+        function heard(what: string, points: list<TouchPoint>) {
+            const point = points[0];
+            window.padEvents.push(what + " " + Math.round(point.x) + " " + Math.round(point.y));
+        }
+
+        objectName: "pad"
+        x: 230
+        y: 0
+        width: 90
+        height: 56
+        maximumTouchPoints: 1
+        onPressed: points => pad.heard("press", points)
+        onUpdated: points => pad.heard("update", points)
+        onReleased: points => pad.heard("release", points)
     }
 
     Text {
