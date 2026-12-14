@@ -20,3 +20,6 @@ DerivedData/
 
 # Local settings of one machine or one account
 *.local.env
+
+# Local state of coding assistants
+CLAUDE.md
